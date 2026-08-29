@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "label"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "校园体育赛事概览服务卡片"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "校园体育速览"
+    },
+    {
+      "name": "form_name",
+      "value": "校园体育速览"
+    },
+    {
+      "name": "form_desc",
+      "value": "展示进行中赛事、赛程与报名概览"
+    }
+  ]
+}

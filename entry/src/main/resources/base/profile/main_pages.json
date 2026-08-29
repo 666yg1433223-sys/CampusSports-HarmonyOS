@@ -1,0 +1,24 @@
+{
+  "src": [
+    "pages/LoginPage",
+    "pages/Index",
+    "pages/EventDetailPage",
+    "pages/AdminEventPage",
+    "pages/AdminVenuePage",
+    "pages/AdminEventTimeSlotPage",
+    "pages/AdminAuditPage",
+    "pages/AdminRosterPage",
+    "pages/AdminSchedulePage",
+    "pages/TestDataPage",
+    "pages/ResultPage",
+    "pages/StatsPage",
+    "pages/SettingsPage",
+    "pages/ProfilePage",
+    "pages/AdminUserPage",
+    "pages/AdminAnnouncementPage",
+    "pages/AdminLogPage",
+    "pages/MySchedulePage",
+    "pages/BackupPage",
+    "pages/ExportPage"
+  ]
+}
