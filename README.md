@@ -16,19 +16,15 @@
 
 ## 界面预览
 
-以下均为 Mate X7 模拟器上的真实工程画面，未使用设计稿冒充已实现页面。
+以下均为 Mate X7 模拟器上的浅色主题真实工程画面，未使用设计稿冒充已实现页面。深色主题已在工程中适配，但不混入主画廊，以保持作品集展示一致。
 
-| 登录页 | 最终窄屏导航与赛事页 |
+| 登录页 | 窄屏赛事页 |
 | --- | --- |
 | <img src="docs/images/login-expanded-light.jpg" alt="登录页" width="440"> | <img src="docs/images/events-folded-final.png" alt="最终窄屏赛事页" width="300"> |
 
-| 展开态项目级赛程 |
-| --- |
-| <img src="docs/images/schedule-expanded-final-dark.png" alt="展开态项目级赛程" width="720"> |
-
-| 多项目结果 | 管理员项目级编排 |
+| 窄屏项目级赛程 | 管理员项目级编排 |
 | --- | --- |
-| <img src="docs/images/results-expanded-dark.jpg" alt="多项目结果" width="440"> | <img src="docs/images/admin-schedule-expanded.png" alt="管理员赛程编排" width="440"> |
+| <img src="docs/images/schedule-folded-light.png" alt="窄屏项目级赛程" width="300"> | <img src="docs/images/admin-schedule-expanded.png" alt="管理员赛程编排" width="440"> |
 
 | 数据统计 |
 | --- |
@@ -137,10 +133,6 @@ Pass:               40
 - 提供的验收 HAP 是 unsigned 调试/答辩包，不是应用市场发布包。
 
 完整说明见 [安全与已知限制](docs/SECURITY_AND_LIMITS.md)。
-
-## 开发与 AI 使用说明
-
-项目开发过程中使用了 AI 辅助进行需求拆分、代码生成、审查、测试材料整理和 UI 迭代；项目范围选择、工程集成、真实设备操作、问题复核、证据边界和最终验收由项目执行过程确认。公开说明以真实代码和可追溯测试结果为准，不把未验证能力写成已实现结果。
 
 ## 许可
 
