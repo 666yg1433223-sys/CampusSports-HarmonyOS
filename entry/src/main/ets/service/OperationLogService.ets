@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { DateTimeUtil } from '../common/utils/DateTimeUtil';
@@ -37,6 +38,10 @@ export class OperationLogService {
    */
   public static async record(context: common.Context, operator: User | null, action: string,
     target: string, detail: string): Promise<void> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<void>('OperationLogService', 'record', [operator, action, target, detail]);
+    }
     try {
       await DBHelper.getInstance().init(context);
       const log: OperationLog = new OperationLog();
@@ -58,6 +63,10 @@ export class OperationLogService {
    * 查询全部操作日志（时间倒序），供管理员操作日志页展示。
    */
   public static async getLogs(context: common.Context): Promise<Array<OperationLog>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<OperationLog>>('OperationLogService', 'getLogs', []);
+    }
     await DBHelper.getInstance().init(context);
     return await new OperationLogDao().findAll();
   }

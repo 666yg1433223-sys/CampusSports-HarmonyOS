@@ -13,6 +13,8 @@
     "pages/ResultPage",
     "pages/StatsPage",
     "pages/SettingsPage",
+    "pages/ConnectionPage",
+    "pages/AssetCreditsPage",
     "pages/ProfilePage",
     "pages/AdminUserPage",
     "pages/AdminAnnouncementPage",

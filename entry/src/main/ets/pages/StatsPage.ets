@@ -1,4 +1,8 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
+import { Theme } from '@kit.ArkUI';
+import { StatsChartTheme } from '../common/theme/StatsChartTheme';
 import { ColorConstants } from '../common/theme/ColorConstants';
 import { FontConstants } from '../common/theme/FontConstants';
 import { SpacingConstants } from '../common/theme/SpacingConstants';
@@ -24,7 +28,7 @@ const BAR_AREA_HEIGHT: number = 120;
 /** 环形图分段：状态值 + 颜色。 */
 class DonutSegment {
   public value: number = 0;
-  public color: string = '#000000';
+  public color: string = '';
 }
 
 /** 详情统计单元格：标签 + 展示值。 */
@@ -40,6 +44,7 @@ class DetailCell {
 @Entry
 @Component
 struct StatsPage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State events: Array<Event> = [];
   @State selectedEventId: number = 0;
   @State statusStat: EventStatusStat = new EventStatusStat();
@@ -50,6 +55,7 @@ struct StatsPage {
   @State classKeyword: string = '';
   @State isLoading: boolean = true;
   @State hasEvents: boolean = false;
+  @State chartTheme: StatsChartTheme = new StatsChartTheme();
 
   private canvasSettings: RenderingContextSettings = new RenderingContextSettings(true);
   private canvasCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.canvasSettings);
@@ -67,6 +73,11 @@ struct StatsPage {
 
   aboutToDisappear(): void {
     this.breakpointSystem.unregister();
+  }
+
+  onWillApplyTheme(theme: Theme): void {
+    this.chartTheme = StatsChartTheme.fromTheme(theme);
+    this.drawDonut();
   }
 
   private async loadData(): Promise<void> {
@@ -124,7 +135,7 @@ struct StatsPage {
     const stat: EventStatusStat = this.statusStat;
     ctx.clearRect(0, 0, DONUT_SIZE, DONUT_SIZE);
     ctx.lineWidth = DONUT_LINE_WIDTH;
-    ctx.strokeStyle = '#EBEDF0';
+    ctx.strokeStyle = StatsChartTheme.canvasColor(this.chartTheme.track);
     ctx.beginPath();
     ctx.arc(DONUT_SIZE / 2, DONUT_SIZE / 2, DONUT_RADIUS, 0, Math.PI * 2);
     ctx.stroke();
@@ -132,10 +143,11 @@ struct StatsPage {
       return;
     }
     const segments: Array<DonutSegment> = [
-      this.buildSegment(stat.registering, '#2E6BE6'),
-      this.buildSegment(stat.closed, '#F5A623'),
-      this.buildSegment(stat.ongoing, '#07C160'),
-      this.buildSegment(stat.finished, '#999999')
+      this.buildSegment(this.getWaitingCount(), this.chartTheme.waiting),
+      this.buildSegment(stat.registering, this.chartTheme.registering),
+      this.buildSegment(stat.closed, this.chartTheme.closed),
+      this.buildSegment(stat.ongoing, this.chartTheme.ongoing),
+      this.buildSegment(stat.finished, this.chartTheme.finished)
     ];
     let startAngle: number = -Math.PI / 2;
     for (const segment of segments) {
@@ -151,10 +163,15 @@ struct StatsPage {
     }
   }
 
-  private buildSegment(value: number, color: string): DonutSegment {
+  private getWaitingCount(): number {
+    return Math.max(0, this.statusStat.total - this.statusStat.registering - this.statusStat.closed -
+      this.statusStat.ongoing - this.statusStat.finished);
+  }
+
+  private buildSegment(value: number, color: ResourceColor): DonutSegment {
     const segment: DonutSegment = new DonutSegment();
     segment.value = value;
-    segment.color = color;
+    segment.color = StatsChartTheme.canvasColor(color);
     return segment;
   }
 
@@ -177,12 +194,20 @@ struct StatsPage {
 
   private getBarColor(index: number): ResourceColor {
     const colors: Array<ResourceColor> = [
-      ColorConstants.PRIMARY,
-      ColorConstants.SUCCESS,
-      ColorConstants.WARNING,
-      ColorConstants.DANGER
+      this.chartTheme.registering,
+      this.chartTheme.ongoing,
+      this.chartTheme.closed,
+      this.chartTheme.finished
     ];
     return colors[index % colors.length];
+  }
+
+  private getClassPercent(count: number): number {
+    let maximum: number = 0;
+    for (const item of this.classDistribution) {
+      maximum = Math.max(maximum, item.count);
+    }
+    return maximum > 0 ? count / maximum * 100 : 0;
   }
 
   private buildDetailCells(stat: EventDetailStat): Array<DetailCell> {
@@ -204,85 +229,85 @@ struct StatsPage {
     return cell;
   }
 
-  build() {
-    Column() {
-      Row() {
-        Text('‹')
-          .fontSize(FontConstants.FONT_TITLE_LARGE)
-          .fontColor(ColorConstants.TEXT_MAIN)
-          .width(44)
-          .onClick(() => {
-            this.getUIContext().getRouter().back();
-          })
-        Text('数据统计')
-          .fontSize(FontConstants.FONT_TITLE_LARGE)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(ColorConstants.TEXT_MAIN)
-      }
-      .width('100%')
-      .height(64)
-      .padding({ left: SpacingConstants.SPACE_PAGE, right: SpacingConstants.SPACE_PAGE })
-      .alignItems(VerticalAlign.Center)
-      .backgroundColor(ColorConstants.BG_PAGE)
+  @Builder
+  header() {
+    AppPageHeader({
+      title: '数据统计',
+      onBack: (): void => { this.getUIContext().getRouter().back(); }
+    })
+  }
 
-      if (this.isLoading) {
-        LoadingView()
+  build() {
+    Navigation() {
+      Column() {
+        if (this.isLoading) {
+          LoadingView()
+            .margin({ top: SpacingConstants.SPACE_GROUP * 4 })
+        } else if (!this.hasEvents) {
+          EmptyState({
+            message: '暂无赛事数据',
+            description: '管理员发布赛事后，这里会展示实时统计'
+          })
           .margin({ top: SpacingConstants.SPACE_GROUP * 4 })
-      } else if (!this.hasEvents) {
-        EmptyState({
-          message: '暂无赛事数据',
-          description: '管理员发布赛事后，这里会展示实时统计'
-        })
-        .margin({ top: SpacingConstants.SPACE_GROUP * 4 })
-      } else {
-        Scroll() {
-          Column({ space: SpacingConstants.SPACE_CARD }) {
-            if (this.isWide) {
-              GridRow({
-                columns: 2,
-                gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
-              }) {
-                GridCol({ span: 2 }) {
-                  this.overviewCard()
+        } else {
+          Scroll() {
+            Column({ space: SpacingConstants.SPACE_CARD }) {
+              if (this.isWide) {
+                GridRow({
+                  columns: 2,
+                  gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
+                }) {
+                  GridCol({ span: 2 }) {
+                    this.overviewCard()
+                  }
+                  GridCol({ span: 2 }) {
+                    this.eventSelectorCard()
+                  }
+                  GridCol({ span: 1 }) {
+                    this.detailCard()
+                  }
+                  GridCol({ span: 1 }) {
+                    this.distributionCard()
+                  }
+                  GridCol({ span: 2 }) {
+                    this.classDistributionCard()
+                  }
                 }
-                GridCol({ span: 2 }) {
-                  this.eventSelectorCard()
-                }
-                GridCol({ span: 2 }) {
-                  this.detailCard()
-                }
-                GridCol({ span: 1 }) {
-                  this.distributionCard()
-                }
-                GridCol({ span: 2 }) {
-                  this.classDistributionCard()
-                }
+                .width('100%')
+              } else {
+                this.overviewCard()
+                this.eventSelectorCard()
+                this.detailCard()
+                this.distributionCard()
+                this.classDistributionCard()
               }
-              .width('100%')
-            } else {
-              this.overviewCard()
-              this.eventSelectorCard()
-              this.detailCard()
-              this.distributionCard()
-              this.classDistributionCard()
             }
+            .width('100%')
+            .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+            .padding({
+              left: SpacingConstants.SPACE_PAGE,
+              right: SpacingConstants.SPACE_PAGE,
+              top: SpacingConstants.SPACE_CARD,
+              bottom: SpacingConstants.SPACE_GROUP
+            })
           }
           .width('100%')
-          .padding({
-            left: SpacingConstants.SPACE_PAGE,
-            right: SpacingConstants.SPACE_PAGE,
-            top: SpacingConstants.SPACE_CARD,
-            bottom: SpacingConstants.SPACE_GROUP
-          })
+          .height('100%')
+          .align(Alignment.Top)
+          .scrollBar(BarState.Off)
         }
-        .width('100%')
-        .height('100%')
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 
@@ -295,19 +320,33 @@ struct StatsPage {
         .fontColor(ColorConstants.TEXT_MAIN)
 
       Row({ space: SpacingConstants.SPACE_GROUP }) {
-        Canvas(this.canvasCtx)
-          .width(DONUT_SIZE)
-          .height(DONUT_SIZE)
-          .onReady(() => {
-            this.canvasReady = true;
-            this.drawDonut();
-          })
+        Stack() {
+          Canvas(this.canvasCtx)
+            .width(DONUT_SIZE)
+            .height(DONUT_SIZE)
+            .onReady(() => {
+              this.canvasReady = true;
+              this.drawDonut();
+            })
+          Column({ space: SpacingConstants.SPACE_ITEM / 2 }) {
+            Text(`${this.statusStat.total}`)
+              .fontSize(FontConstants.FONT_TITLE)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(ColorConstants.TEXT_MAIN)
+            Text('赛事总数')
+              .fontSize(FontConstants.FONT_SMALL)
+              .fontColor(ColorConstants.TEXT_SUB)
+          }
+        }
+        .width(DONUT_SIZE)
+        .height(DONUT_SIZE)
 
         Column({ space: SpacingConstants.SPACE_ITEM }) {
-          this.legendItem('报名中', this.statusStat.registering, ColorConstants.PRIMARY)
-          this.legendItem('已截止', this.statusStat.closed, ColorConstants.WARNING)
-          this.legendItem('进行中', this.statusStat.ongoing, ColorConstants.SUCCESS)
-          this.legendItem('已结束', this.statusStat.finished, '#999999')
+          this.legendItem('未开始', this.getWaitingCount(), this.chartTheme.waiting)
+          this.legendItem('报名中', this.statusStat.registering, this.chartTheme.registering)
+          this.legendItem('已截止', this.statusStat.closed, this.chartTheme.closed)
+          this.legendItem('进行中', this.statusStat.ongoing, this.chartTheme.ongoing)
+          this.legendItem('已结束', this.statusStat.finished, this.chartTheme.finished)
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
@@ -361,6 +400,8 @@ struct StatsPage {
               })
               .borderRadius(SpacingConstants.RADIUS_BUTTON)
               .maxLines(1)
+              .constraintSize({ maxWidth: StatsChartTheme.SELECTOR_MAX_WIDTH })
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
               .onClick(() => {
                 this.selectEvent(event.id);
               })
@@ -447,28 +488,26 @@ struct StatsPage {
           .width('100%')
       } else {
         ForEach(this.classDistribution, (item: ClassDistributionItem, index: number) => {
-          Row({ space: SpacingConstants.SPACE_ITEM }) {
-            Text(item.className)
-              .fontSize(FontConstants.FONT_BODY)
-              .fontColor(ColorConstants.TEXT_MAIN)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
-
+          Column({ space: SpacingConstants.SPACE_ITEM }) {
             Row({ space: SpacingConstants.SPACE_ITEM }) {
-              Column()
-                .width(Math.min(360, Math.max(8, item.count * 18)))
-                .height(14)
-                .backgroundColor(this.getBarColor(index))
-                .borderRadius(SpacingConstants.RADIUS_BUTTON)
-
+              Text(item.className)
+                .fontSize(FontConstants.FONT_BODY)
+                .fontColor(ColorConstants.TEXT_MAIN)
+                .maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .layoutWeight(1)
               Text(`${item.count} 人`)
                 .fontSize(FontConstants.FONT_AUX)
                 .fontColor(ColorConstants.TEXT_SUB)
             }
+            .width('100%')
+            Progress({ value: this.getClassPercent(item.count), total: 100, type: ProgressType.Linear })
+              .width('100%')
+              .color(this.getBarColor(index))
+              .backgroundColor(this.chartTheme.track)
           }
           .width('100%')
-          .height(SpacingConstants.HEIGHT_FILTER)
+          .margin({ bottom: SpacingConstants.SPACE_ITEM })
         }, (item: ClassDistributionItem) => `${item.className}_${item.count}`)
       }
     }
@@ -515,31 +554,38 @@ struct StatsPage {
         })
         .margin({ top: SpacingConstants.SPACE_ITEM })
       } else {
-        Row({ space: SpacingConstants.SPACE_ITEM }) {
-          ForEach(this.distribution, (item: ItemDistributionItem, index: number) => {
-            Column({ space: SpacingConstants.SPACE_ITEM / 2 }) {
-              Text(`${item.count}`)
-                .fontSize(FontConstants.FONT_AUX)
-                .fontColor(ColorConstants.TEXT_MAIN)
-              Column()
-                .width(26)
-                .height(this.getBarHeight(item.count))
-                .backgroundColor(this.getBarColor(index))
-                .borderRadius(SpacingConstants.RADIUS_BUTTON)
-              Text(item.itemName)
-                .fontSize(FontConstants.FONT_SMALL)
-                .fontColor(ColorConstants.TEXT_SUB)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-            }
-            .layoutWeight(1)
-            .justifyContent(FlexAlign.End)
-            .alignItems(HorizontalAlign.Center)
-          }, (item: ItemDistributionItem, index: number) => `${index}_${item.itemName}`)
+        Scroll() {
+          Row({ space: SpacingConstants.SPACE_ITEM }) {
+            ForEach(this.distribution, (item: ItemDistributionItem, index: number) => {
+              Column({ space: SpacingConstants.SPACE_ITEM / 2 }) {
+                Text(`${item.count}`)
+                  .fontSize(FontConstants.FONT_AUX)
+                  .fontColor(ColorConstants.TEXT_MAIN)
+                Column()
+                  .width(26)
+                  .height(this.getBarHeight(item.count))
+                  .backgroundColor(this.getBarColor(index))
+                  .borderRadius(SpacingConstants.RADIUS_BUTTON)
+                Text(item.itemName)
+                  .fontSize(FontConstants.FONT_SMALL)
+                  .fontColor(ColorConstants.TEXT_SUB)
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+                  .textAlign(TextAlign.Center)
+              }
+              .width(StatsChartTheme.ITEM_WIDTH)
+              .justifyContent(FlexAlign.End)
+              .alignItems(HorizontalAlign.Center)
+            }, (item: ItemDistributionItem, index: number) => `${index}_${item.itemName}`)
+          }
+          .height(BAR_AREA_HEIGHT + SpacingConstants.HEIGHT_BUTTON + SpacingConstants.SPACE_CARD)
+          .alignItems(VerticalAlign.Bottom)
         }
         .width('100%')
-        .height(BAR_AREA_HEIGHT + 48)
-        .alignItems(VerticalAlign.Bottom)
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .align(Alignment.BottomStart)
       }
     }
     .width('100%')

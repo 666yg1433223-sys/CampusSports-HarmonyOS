@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { ColorConstants } from '../common/theme/ColorConstants';
 import { FontConstants } from '../common/theme/FontConstants';
@@ -10,12 +12,74 @@ import { UserService, ProfileResult } from '../service/UserService';
 const PROFILE_TAG: string = 'ProfilePage';
 const PROFILE_REFRESH_KEY: string = 'profileRefreshVersion';
 
+@Component
+struct ProfileInfoRow {
+  @Prop label: string = '';
+  @Prop value: string = '';
+
+  build() {
+    Row({ space: SpacingConstants.SPACE_ITEM }) {
+      Text(this.label)
+        .fontSize(FontConstants.FONT_BODY)
+        .fontColor(ColorConstants.TEXT_SUB)
+        .width(SpacingConstants.LABEL_WIDTH)
+
+      Text(this.value)
+        .fontSize(FontConstants.FONT_BODY)
+        .fontColor(ColorConstants.TEXT_MAIN)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+        .textAlign(TextAlign.End)
+    }
+    .width('100%')
+    .constraintSize({ minHeight: SpacingConstants.HEIGHT_INPUT })
+  }
+}
+
+@Component
+struct ProfileInputRow {
+  @Prop label: string = '';
+  @Prop placeholder: string = '';
+  @Link value: string;
+
+  build() {
+    Row({ space: SpacingConstants.SPACE_ITEM }) {
+      Text(this.label)
+        .fontSize(FontConstants.FONT_BODY)
+        .fontColor(ColorConstants.TEXT_SUB)
+        .width(SpacingConstants.LABEL_WIDTH)
+
+      TextInput({ placeholder: this.placeholder, text: this.value })
+        .type(InputType.Normal)
+        .fontSize(FontConstants.FONT_BODY)
+        .fontColor(ColorConstants.TEXT_MAIN)
+        .placeholderColor(ColorConstants.TEXT_WEAK)
+        .caretColor(ColorConstants.PRIMARY)
+        .height(SpacingConstants.HEIGHT_INPUT)
+        .backgroundColor(ColorConstants.BG_SECONDARY)
+        .borderRadius(SpacingConstants.RADIUS_INPUT)
+        .padding({
+          left: SpacingConstants.SPACE_CARD_PADDING,
+          right: SpacingConstants.SPACE_CARD_PADDING
+        })
+        .layoutWeight(1)
+        .accessibilityText(this.label)
+        .onChange((inputValue: string) => {
+          this.value = inputValue;
+        })
+    }
+    .width('100%')
+  }
+}
+
 /**
  * 个人资料页：查看与修改姓名/学院/班级，账号与角色只读；保存后即时刷新并持久化。
  */
 @Entry
 @Component
 struct ProfilePage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State account: string = '';
   @State name: string = '';
   @State school: string = '';
@@ -68,7 +132,7 @@ struct ProfilePage {
       return '管理员';
     }
     if (role === User.ROLE_TEACHER) {
-      return '教师（权限预留，后续扩展）';
+      return '教师';
     }
     return '学生';
   }
@@ -108,167 +172,98 @@ struct ProfilePage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('个人资料')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '个人资料',
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
-  }
-
-  @Builder
-  infoRow(label: string, value: string) {
-    Row({ space: SpacingConstants.SPACE_ITEM }) {
-      Text(label)
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .width(SpacingConstants.LABEL_WIDTH)
-
-      Text(value)
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_MAIN)
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-        .textAlign(TextAlign.End)
-    }
-    .width('100%')
-    .height(SpacingConstants.HEIGHT_INPUT)
-  }
-
-  @Builder
-  inputRow(label: string, value: string, onChange: (value: string) => void, placeholder: string) {
-    Row({ space: SpacingConstants.SPACE_ITEM }) {
-      Text(label)
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .width(SpacingConstants.LABEL_WIDTH)
-
-      TextInput({ placeholder: placeholder, text: value })
-        .type(InputType.Normal)
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_MAIN)
-        .placeholderColor(ColorConstants.TEXT_WEAK)
-        .caretColor(ColorConstants.PRIMARY)
-        .height(SpacingConstants.HEIGHT_INPUT)
-        .backgroundColor(ColorConstants.BG_PAGE)
-        .border({ width: SpacingConstants.LINE_WIDTH, color: ColorConstants.LINE })
-        .borderRadius(SpacingConstants.RADIUS_INPUT)
-        .padding({
-          left: SpacingConstants.SPACE_CARD_PADDING,
-          right: SpacingConstants.SPACE_CARD_PADDING
-        })
-        .layoutWeight(1)
-        .onChange((inputValue: string) => {
-          onChange(inputValue);
-        })
-    }
-    .width('100%')
   }
 
   build() {
-    Column() {
-      this.header()
+    Navigation() {
+      Column() {
+        Scroll() {
+          Column({ space: SpacingConstants.SPACE_CARD }) {
+            Column() {
+              Text('基本信息')
+                .fontSize(FontConstants.FONT_CARD_TITLE)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(ColorConstants.TEXT_MAIN)
+                .width('100%')
+                .margin({ bottom: SpacingConstants.SPACE_ITEM })
 
-      Scroll() {
-        Column({ space: SpacingConstants.SPACE_CARD }) {
-          Column() {
-            Text('基本信息')
-              .fontSize(FontConstants.FONT_CARD_TITLE)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ColorConstants.TEXT_MAIN)
-              .width('100%')
-              .margin({ bottom: SpacingConstants.SPACE_ITEM })
+              ProfileInfoRow({ label: '账号', value: this.account })
+              ProfileInfoRow({ label: '角色', value: this.roleLabel })
+              ProfileInfoRow({ label: '学校', value: this.school })
 
-            this.infoRow('账号', this.account)
-            this.infoRow('角色', this.roleLabel)
-            this.infoRow('学校', this.school)
+              Divider()
+                .color(ColorConstants.LINE)
+                .margin({
+                  top: SpacingConstants.SPACE_ITEM,
+                  bottom: SpacingConstants.SPACE_ITEM
+                })
 
-            Divider()
-              .color(ColorConstants.LINE)
-              .margin({
-                top: SpacingConstants.SPACE_ITEM,
-                bottom: SpacingConstants.SPACE_ITEM
-              })
+              ProfileInputRow({ label: '姓名', value: $name, placeholder: '请输入姓名' })
+              ProfileInputRow({ label: '学院', value: $college, placeholder: '请输入学院' })
+              ProfileInputRow({ label: '班级', value: $className, placeholder: '请输入班级' })
 
-            this.inputRow('姓名', this.name, (value: string): void => {
-              this.name = value;
-            }, '请输入姓名')
-            this.inputRow('学院', this.college, (value: string): void => {
-              this.college = value;
-            }, '请输入学院')
-            this.inputRow('班级', this.className, (value: string): void => {
-              this.className = value;
-            }, '请输入班级')
+              if (this.errorMessage !== '') {
+                Text(this.errorMessage)
+                  .fontSize(FontConstants.FONT_AUX)
+                  .fontColor(ColorConstants.DANGER)
+                  .width('100%')
+                  .margin({ top: SpacingConstants.SPACE_ITEM })
+              }
 
-            if (this.errorMessage !== '') {
-              Text(this.errorMessage)
+              Text('账号、角色与学校由系统管理，不可自行修改。')
                 .fontSize(FontConstants.FONT_AUX)
-                .fontColor(ColorConstants.DANGER)
+                .fontColor(ColorConstants.TEXT_WEAK)
                 .width('100%')
                 .margin({ top: SpacingConstants.SPACE_ITEM })
             }
+            .width('100%')
+            .padding(SpacingConstants.SPACE_CARD_PADDING)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .borderRadius(SpacingConstants.RADIUS_CARD)
 
-            Text('账号、角色与学校由系统管理，不可自行修改。')
-              .fontSize(FontConstants.FONT_AUX)
-              .fontColor(ColorConstants.TEXT_WEAK)
+            Button(this.isSaving ? '保存中...' : '保存资料')
               .width('100%')
-              .margin({ top: SpacingConstants.SPACE_ITEM })
+              .height(SpacingConstants.HEIGHT_BUTTON)
+              .fontSize(FontConstants.FONT_BODY)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+              .backgroundColor(this.isSaving ? ColorConstants.PRIMARY_DARK : ColorConstants.PRIMARY)
+              .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+              .enabled(!this.isLoading && !this.isSaving)
+              .onClick(() => {
+                this.handleSave();
+              })
           }
           .width('100%')
-          .padding(SpacingConstants.SPACE_CARD_PADDING)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .borderRadius(SpacingConstants.RADIUS_CARD)
-
-          Button(this.isSaving ? '保存中...' : '保存资料')
-            .width('100%')
-            .height(SpacingConstants.HEIGHT_BUTTON)
-            .fontSize(FontConstants.FONT_BODY)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-            .backgroundColor(this.isSaving ? ColorConstants.PRIMARY_DARK : ColorConstants.PRIMARY)
-            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-            .enabled(!this.isLoading && !this.isSaving)
-            .onClick(() => {
-              this.handleSave();
-            })
+          .constraintSize({ maxWidth: this.isWide ? 720 : 10000 })
+          .alignSelf(ItemAlign.Center)
+          .padding({
+            left: SpacingConstants.SPACE_PAGE,
+            right: SpacingConstants.SPACE_PAGE,
+            top: SpacingConstants.SPACE_CARD,
+            bottom: SpacingConstants.SPACE_GROUP
+          })
         }
-        .width('100%')
-        .constraintSize({ maxWidth: this.isWide ? 720 : 10000 })
-        .alignSelf(ItemAlign.Center)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_PAGE,
-          top: SpacingConstants.SPACE_CARD,
-          bottom: SpacingConstants.SPACE_GROUP
-        })
+        .layoutWeight(1)
+        .align(Alignment.TopStart)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
       }
-      .layoutWeight(1)
-      .align(Alignment.TopStart)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

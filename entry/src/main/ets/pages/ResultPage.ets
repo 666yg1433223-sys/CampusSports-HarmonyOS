@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -8,6 +10,8 @@ import { MotionConstants } from '../common/theme/MotionConstants';
 import { Logger } from '../common/utils/Logger';
 import { BreakpointSystem } from '../common/utils/BreakpointSystem';
 import { Schedule } from '../model/Schedule';
+import { EventService } from '../service/EventService';
+import { MatchPresentation } from '../common/utils/MatchPresentation';
 import {
   EventRanking,
   RankingMatchView,
@@ -24,6 +28,7 @@ const RESULT_PAGE_TAG: string = 'ResultPage';
 @Entry
 @Component
 struct ResultPage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State rankings: Array<EventRanking> = [];
   @State selectedEventItemId: number = 0;
   @State isLoading: boolean = true;
@@ -31,6 +36,7 @@ struct ResultPage {
   @State isWide: boolean = false;
   @State listVersion: number = 0;
   private breakpointSystem: BreakpointSystem = new BreakpointSystem();
+  private demoSchools: Map<number, string> = new Map<number, string>();
 
   aboutToAppear(): void {
     this.loadRankings();
@@ -49,6 +55,13 @@ struct ResultPage {
     this.loadError = false;
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const events = await EventService.getEventList(context);
+      this.demoSchools.clear();
+      for (const event of events) {
+        if (MatchPresentation.isMultiSchoolDemo(event)) {
+          this.demoSchools.set(event.id, event.hostSchool);
+        }
+      }
       this.rankings = await ResultService.getFinishedEventItemRankings(context);
       if (this.selectedEventItemId === 0 && this.rankings.length > 0) {
         this.selectedEventItemId = this.rankings[0].eventItemId;
@@ -109,54 +122,52 @@ struct ResultPage {
     return `${match.scoreA} : ${match.scoreB}`;
   }
 
+  private teamName(ranking: EventRanking, name: string): string {
+    return MatchPresentation.teamName(name, this.demoSchools.get(ranking.eventId) ?? '',
+      this.demoSchools.has(ranking.eventId));
+  }
+
+  private eventName(ranking: EventRanking): string {
+    return this.demoSchools.has(ranking.eventId) ? ranking.eventName.replace(/^\[演示\]/, '') : ranking.eventName;
+  }
+
+  @Builder
+  rankingSchool(ranking: EventRanking) {
+    Text((ranking.hostSchool.trim() === '' ? '主办学校待确认' : ranking.hostSchool) +
+      (ranking.isInterSchool ? ' · 校际赛事' : '') + (this.demoSchools.has(ranking.eventId) ? ' · 演示' : ''))
+      .fontSize(FontConstants.FONT_AUX)
+      .fontColor(ColorConstants.TEXT_SUB)
+      .maxLines(2)
+      .textOverflow({ overflow: TextOverflow.Ellipsis })
+      .width('100%')
+  }
+
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text(this.getTitle())
-        .fontSize(FontConstants.FONT_PAGE_LARGE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: this.getTitle(),
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
   rankingCard(ranking: EventRanking) {
     Column() {
-      Row() {
-        Column({ space: SpacingConstants.SPACE_ITEM }) {
-          Text(ranking.eventItemName)
-            .fontSize(FontConstants.FONT_CARD_TITLE)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(ColorConstants.TEXT_MAIN)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
-          Text(ranking.eventName)
-            .fontSize(FontConstants.FONT_AUX)
-            .fontColor(ColorConstants.TEXT_SUB)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
-        }
-          .layoutWeight(1)
-
+      Column({ space: SpacingConstants.SPACE_ITEM }) {
+        Text(this.eventName(ranking))
+          .fontSize(FontConstants.FONT_CARD_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ColorConstants.TEXT_MAIN)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+        Text(ranking.eventItemName)
+          .fontSize(FontConstants.FONT_AUX)
+          .fontColor(ColorConstants.TEXT_SUB)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+        this.rankingSchool(ranking)
         Text('项目已结束')
           .fontSize(FontConstants.FONT_SMALL)
           .fontColor(ColorConstants.TEXT_WEAK)
@@ -169,18 +180,18 @@ struct ResultPage {
           .borderRadius(SpacingConstants.RADIUS_BUTTON)
       }
       .width('100%')
-      .alignItems(VerticalAlign.Center)
+      .alignItems(HorizontalAlign.Start)
 
       Row() {
         Text('冠军')
           .fontSize(FontConstants.FONT_AUX)
           .fontColor(ColorConstants.TEXT_WEAK)
-        Text(ranking.champion === null ? '待定' : ranking.champion.teamName)
+        Text(ranking.champion === null ? '待定' : this.teamName(ranking, ranking.champion.teamName))
           .fontSize(FontConstants.FONT_BODY)
           .fontWeight(FontWeight.Medium)
           .fontColor(ColorConstants.TEXT_MAIN)
           .margin({ left: SpacingConstants.SPACE_ITEM })
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
       }
@@ -191,11 +202,11 @@ struct ResultPage {
         Text('亚军')
           .fontSize(FontConstants.FONT_AUX)
           .fontColor(ColorConstants.TEXT_WEAK)
-        Text(ranking.runnerUp === null ? '待定' : ranking.runnerUp.teamName)
+        Text(ranking.runnerUp === null ? '待定' : this.teamName(ranking, ranking.runnerUp.teamName))
           .fontSize(FontConstants.FONT_AUX)
           .fontColor(ColorConstants.TEXT_SUB)
           .margin({ left: SpacingConstants.SPACE_ITEM })
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
       }
@@ -213,7 +224,9 @@ struct ResultPage {
     }
     .width('100%')
     .padding(SpacingConstants.SPACE_CARD_PADDING)
-    .backgroundColor(ColorConstants.BG_CARD)
+    .backgroundColor(this.isWide && this.selectedEventItemId === ranking.eventItemId ?
+      ColorConstants.BG_SECONDARY : ColorConstants.BG_CARD)
+    .borderRadius(SpacingConstants.RADIUS_CARD)
     .onClick(() => {
       this.selectedEventItemId = ranking.eventItemId;
     })
@@ -222,64 +235,51 @@ struct ResultPage {
   @Builder
   podiumCard(title: string, teamName: string, color: ResourceColor) {
     Column({ space: SpacingConstants.SPACE_ITEM }) {
-        Text(title)
+      Text(title)
         .fontSize(FontConstants.FONT_AUX)
         .fontColor(color)
       Text(teamName === '' ? '待定' : teamName)
-        .fontSize(FontConstants.FONT_TITLE)
+        .fontSize(FontConstants.FONT_BODY)
         .fontWeight(FontWeight.Bold)
         .fontColor(ColorConstants.TEXT_MAIN)
         .textAlign(TextAlign.Center)
-        .maxLines(2)
+        .maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .width('100%')
-    .padding(SpacingConstants.SPACE_CARD_PADDING)
+    .padding({ top: SpacingConstants.SPACE_CARD, bottom: SpacingConstants.SPACE_CARD })
     .animation({ duration: MotionConstants.STANDARD, curve: Curve.EaseOut })
-  }
-
-  private getThirdPlaceText(ranking: EventRanking): string {
-    if (ranking.thirdPlaceTeams.length === 0) {
-      return '待定';
-    }
-    if (ranking.thirdPlaceTeams.length === 1) {
-      return ranking.thirdPlaceTeams[0].teamName;
-    }
-    return `${ranking.thirdPlaceTeams[0].teamName} 等 ${ranking.thirdPlaceTeams.length} 队`;
   }
 
   @Builder
   podiumRow(ranking: EventRanking) {
     Row({ space: SpacingConstants.SPACE_CARD }) {
       Column() {
-        this.podiumCard('冠军', ranking.champion === null ? '' : ranking.champion.teamName,
+        this.podiumCard('冠军', ranking.champion === null ? '' : this.teamName(ranking, ranking.champion.teamName),
           ColorConstants.WARNING)
       }
       .layoutWeight(1)
 
       Column() {
-        this.podiumCard('亚军', ranking.runnerUp === null ? '' : ranking.runnerUp.teamName,
+        this.podiumCard('亚军', ranking.runnerUp === null ? '' : this.teamName(ranking, ranking.runnerUp.teamName),
           ColorConstants.TEXT_SUB)
       }
       .layoutWeight(1)
 
-      Column() {
-        this.podiumCard('季军', this.getThirdPlaceText(ranking), ColorConstants.TEXT_WEAK)
-      }
-      .layoutWeight(1)
     }
     .width('100%')
+    .alignItems(VerticalAlign.Top)
   }
 
   @Builder
-  matchRow(match: RankingMatchView) {
+  matchRow(match: RankingMatchView, ranking: EventRanking) {
     Column() {
       Row() {
-        Text(match.teamAName)
+        Text(this.teamName(ranking, match.teamAName))
           .fontSize(FontConstants.FONT_BODY)
           .fontWeight(FontWeight.Medium)
           .fontColor(ColorConstants.TEXT_MAIN)
-          .maxLines(2)
+          .maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
         Text(this.getScoreText(match))
@@ -287,11 +287,11 @@ struct ResultPage {
           .fontWeight(FontWeight.Bold)
           .fontColor(match.status === Schedule.STATUS_FINISHED ? ColorConstants.TEXT_MAIN : ColorConstants.TEXT_WEAK)
           .margin({ left: SpacingConstants.SPACE_ITEM, right: SpacingConstants.SPACE_ITEM })
-        Text(match.teamBName)
+        Text(this.teamName(ranking, match.teamBName))
           .fontSize(FontConstants.FONT_BODY)
           .fontWeight(FontWeight.Medium)
           .fontColor(ColorConstants.TEXT_MAIN)
-          .maxLines(2)
+          .maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
           .textAlign(TextAlign.End)
@@ -312,7 +312,7 @@ struct ResultPage {
   }
 
   @Builder
-  roundSection(matches: Array<RankingMatchView>, round: number) {
+  roundSection(matches: Array<RankingMatchView>, round: number, ranking: EventRanking) {
     Column({ space: SpacingConstants.SPACE_CARD }) {
       Row() {
         Text(`第 ${round} 轮`)
@@ -327,7 +327,7 @@ struct ResultPage {
       .width('100%')
 
       ForEach(this.getMatchesByRound(matches, round), (match: RankingMatchView, matchIndex: number) => {
-        this.matchRow(match)
+        this.matchRow(match, ranking)
         if (matchIndex < this.getMatchesByRound(matches, round).length - 1) {
           Divider().color(ColorConstants.LINE).strokeWidth(SpacingConstants.LINE_WIDTH)
         }
@@ -344,79 +344,56 @@ struct ResultPage {
   detailContent(ranking: EventRanking) {
     Scroll() {
       Column({ space: SpacingConstants.SPACE_CARD }) {
-        Row() {
-          Column({ space: SpacingConstants.SPACE_ITEM }) {
-            Text(ranking.eventItemName)
-              .fontSize(FontConstants.FONT_CARD_TITLE)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ColorConstants.TEXT_MAIN)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .width('100%')
-            Text(ranking.eventName)
-              .fontSize(FontConstants.FONT_AUX)
-              .fontColor(ColorConstants.TEXT_SUB)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .width('100%')
-          }
-            .layoutWeight(1)
-
+        Column({ space: SpacingConstants.SPACE_ITEM }) {
+          Text(this.eventName(ranking))
+            .fontSize(FontConstants.FONT_CARD_TITLE)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ColorConstants.TEXT_MAIN)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+          Text(ranking.eventItemName)
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+          this.rankingSchool(ranking)
           Text('项目已结束')
             .fontSize(FontConstants.FONT_SMALL)
             .fontColor(ColorConstants.TEXT_WEAK)
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Start)
 
         Column({ space: SpacingConstants.SPACE_CARD }) {
-          if (this.isWide) {
-            this.podiumRow(ranking)
-          } else {
-            this.podiumCard('冠军', ranking.champion === null ? '' : ranking.champion.teamName,
-              ColorConstants.WARNING)
-            this.podiumCard('亚军', ranking.runnerUp === null ? '' : ranking.runnerUp.teamName,
-              ColorConstants.TEXT_SUB)
-
-            if (ranking.thirdPlaceTeams.length > 0) {
-              Column({ space: SpacingConstants.SPACE_ITEM }) {
-                Text('季军（并列）')
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_WEAK)
-                ForEach(ranking.thirdPlaceTeams, (team: TeamResultEntry) => {
-                  Text(team.teamName)
-                    .fontSize(FontConstants.FONT_BODY)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(ColorConstants.TEXT_MAIN)
-                    .width('100%')
-                    .textAlign(TextAlign.Center)
-                }, (team: TeamResultEntry) => `${this.listVersion}_third_${team.teamId}`)
-              }
-              .width('100%')
-              .padding(SpacingConstants.SPACE_CARD_PADDING)
+          this.podiumRow(ranking)
+          if (ranking.thirdPlaceTeams.length > 0) {
+            Column({ space: SpacingConstants.SPACE_ITEM }) {
+              Text(ranking.thirdPlaceTeams.length > 1 ? '季军（并列）' : '季军')
+                .fontSize(FontConstants.FONT_AUX)
+                .fontColor(ColorConstants.TEXT_WEAK)
+              ForEach(ranking.thirdPlaceTeams, (team: TeamResultEntry) => {
+                Text(this.teamName(ranking, team.teamName))
+                  .fontSize(FontConstants.FONT_BODY)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ColorConstants.TEXT_MAIN)
+                  .width('100%')
+                  .textAlign(TextAlign.Center)
+              }, (team: TeamResultEntry) => `${this.listVersion}_third_${team.teamId}`)
             }
+            .width('100%')
+            .padding(SpacingConstants.SPACE_ITEM)
           }
         }
         .width('100%')
         .padding(SpacingConstants.SPACE_CARD_PADDING)
         .backgroundColor(ColorConstants.BG_CARD)
+        .borderRadius(SpacingConstants.RADIUS_CARD)
 
-        if (this.isWide) {
-          GridRow({
-            columns: 2,
-            gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
-          }) {
-            ForEach(this.getRounds(ranking.matches), (round: number) => {
-              GridCol({ span: 1 }) {
-                this.roundSection(ranking.matches, round)
-              }
-            }, (round: number) => `${this.listVersion}_detail_round_${round}`)
-          }
-          .width('100%')
-        } else {
-          ForEach(this.getRounds(ranking.matches), (round: number) => {
-            this.roundSection(ranking.matches, round)
-          }, (round: number) => `${this.listVersion}_detail_round_${round}`)
-        }
+        ForEach(this.getRounds(ranking.matches), (round: number) => {
+          this.roundSection(ranking.matches, round, ranking)
+        }, (round: number) => `${this.listVersion}_detail_round_${round}`)
       }
       .width('100%')
       .alignSelf(ItemAlign.Center)
@@ -437,29 +414,27 @@ struct ResultPage {
   @Builder
   rankingList() {
     Scroll() {
-      Column() {
-        ForEach(this.rankings, (ranking: EventRanking, rankingIndex: number) => {
+      Column({ space: SpacingConstants.SPACE_CARD }) {
+        ForEach(this.rankings, (ranking: EventRanking) => {
           this.rankingCard(ranking)
-          if (rankingIndex < this.rankings.length - 1) {
-            Divider().color(ColorConstants.LINE).strokeWidth(SpacingConstants.LINE_WIDTH)
-          }
         }, (ranking: EventRanking) => `${this.listVersion}_${ranking.eventId}_${ranking.eventItemId}`)
       }
       .width('100%')
-      .padding(SpacingConstants.SPACE_CARD_PADDING)
+      .padding({ top: SpacingConstants.SPACE_CARD, bottom: SpacingConstants.SPACE_CARD })
     }
     .layoutWeight(1)
+    .align(Alignment.TopStart)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
   wideResultLayout() {
-    Row({ space: SpacingConstants.SPACE_GROUP }) {
+    Row({ space: SpacingConstants.SPACE_CARD }) {
       Column() {
         this.rankingList()
       }
-      .width('36%')
+      .width('32%')
       .height('100%')
 
       Column() {
@@ -479,7 +454,6 @@ struct ResultPage {
       }
       .layoutWeight(1)
       .height('100%')
-      .backgroundColor(ColorConstants.BG_CARD)
       .borderRadius(SpacingConstants.RADIUS_GROUP)
       .animation({ duration: MotionConstants.PAGE, curve: Curve.EaseOut })
     }
@@ -493,64 +467,72 @@ struct ResultPage {
   }
 
   build() {
-    Column() {
-      this.header()
-
-      if (this.isLoading) {
-        LoadingView({ text: '加载中…' })
-          .layoutWeight(1)
-      } else if (this.loadError) {
-        EmptyState({
-          message: '加载失败',
-          description: '结果数据读取异常，请重试',
-          actionText: '重试',
-          onAction: (): void => {
-            this.loadRankings();
-          }
-        })
-          .layoutWeight(1)
-      } else if (this.isWide && this.rankings.length > 0) {
-        this.wideResultLayout()
-      } else if (this.selectedEventItemId !== 0) {
-        if (this.getSelectedRanking() === null) {
+    Navigation() {
+      Column() {
+        if (this.isLoading) {
+          LoadingView({ text: '加载中…' })
+            .layoutWeight(1)
+        } else if (this.loadError) {
           EmptyState({
-            message: '项目结果不存在',
-            description: '该项目可能已重新编排或结果被清空'
+            message: '加载失败',
+            description: '结果数据读取异常，请重试',
+            actionText: '重试',
+            onAction: (): void => {
+              this.loadRankings();
+            }
+          })
+            .layoutWeight(1)
+        } else if (this.isWide && this.rankings.length > 0) {
+          this.wideResultLayout()
+        } else if (this.selectedEventItemId !== 0) {
+          if (this.getSelectedRanking() === null) {
+            EmptyState({
+              message: '项目结果不存在',
+              description: '该项目可能已重新编排或结果被清空'
+            })
+              .layoutWeight(1)
+          } else {
+            this.detailContent(this.getSelectedRanking() as EventRanking)
+          }
+        } else if (this.rankings.length === 0) {
+          EmptyState({
+            message: '暂无已完成的团体项目',
+            description: '项目决赛比分录入后，这里会显示冠军、亚军和排名'
           })
             .layoutWeight(1)
         } else {
-          this.detailContent(this.getSelectedRanking() as EventRanking)
-        }
-      } else if (this.rankings.length === 0) {
-        EmptyState({
-          message: '暂无已完成的团体项目',
-          description: '项目决赛比分录入后，这里会显示冠军、亚军和排名'
-        })
+          List({ space: SpacingConstants.SPACE_CARD }) {
+            ForEach(this.rankings, (ranking: EventRanking) => {
+              ListItem() {
+                this.rankingCard(ranking)
+              }
+            }, (ranking: EventRanking) => `${this.listVersion}_${ranking.eventId}_${ranking.eventItemId}`)
+          }
+          .width('100%')
           .layoutWeight(1)
-      } else {
-        List({ space: SpacingConstants.SPACE_CARD }) {
-          ForEach(this.rankings, (ranking: EventRanking) => {
-            ListItem() {
-              this.rankingCard(ranking)
-            }
-          }, (ranking: EventRanking) => `${this.listVersion}_${ranking.eventId}_${ranking.eventItemId}`)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .alignSelf(ItemAlign.Center)
+          .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+          .padding({
+            left: SpacingConstants.SPACE_PAGE,
+            right: SpacingConstants.SPACE_PAGE,
+            top: SpacingConstants.SPACE_CARD,
+            bottom: SpacingConstants.SPACE_CARD
+          })
         }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .alignSelf(ItemAlign.Center)
-        .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_PAGE,
-          top: SpacingConstants.SPACE_CARD,
-          bottom: SpacingConstants.SPACE_CARD
-        })
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

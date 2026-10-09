@@ -1,3 +1,6 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { SurfaceModifier } from '../common/theme/SurfaceModifier';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -29,6 +32,9 @@ class TimeSlotRouteParams {
 @Entry
 @Component
 struct AdminEventTimeSlotPage {
+  private nativeMediumSheetOptions: SheetOptions = AppSurface.sheetOptions(SheetSize.MEDIUM);
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
+  private toolbarSurface: SurfaceModifier = new SurfaceModifier('toolbar');
   @State eventId: number = 0;
   @State eventName: string = '';
   @State timeSlots: Array<EventTimeSlotItem> = [];
@@ -266,45 +272,11 @@ struct AdminEventTimeSlotPage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Column({ space: 0 }) {
-        Text('赛事时间段')
-          .fontSize(FontConstants.FONT_TITLE)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.TEXT_MAIN)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-        if (this.eventName !== '') {
-          Text(this.eventName)
-            .fontSize(FontConstants.FONT_SMALL)
-            .fontColor(ColorConstants.TEXT_WEAK)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '赛事时间段',
+      subtitle: this.eventName,
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -481,6 +453,7 @@ struct AdminEventTimeSlotPage {
       this.addFormSection()
     }
     .width('100%')
+    .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
     .padding({
       left: SpacingConstants.SPACE_PAGE,
       right: SpacingConstants.SPACE_PAGE,
@@ -491,90 +464,98 @@ struct AdminEventTimeSlotPage {
 
   @Builder
   pickerSheet() {
-    Column({ space: SpacingConstants.SPACE_CARD }) {
-      Text(this.pickingKind === PICK_KIND_DATE ? '选择日期' : '选择时间')
-        .fontSize(FontConstants.FONT_CARD_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-        .width('100%')
-
-      if (this.pickingKind === PICK_KIND_DATE) {
-        Text(this.formatDateValue(this.pickerDate))
-          .fontSize(FontConstants.FONT_AUX)
-          .fontColor(ColorConstants.TEXT_SUB)
-          .width('100%')
-
-        DatePicker({
-          start: new Date(this.pickerDate.getFullYear() - 1, 0, 1),
-          end: new Date(this.pickerDate.getFullYear() + 3, 11, 31),
-          selected: this.pickerDate
-        })
-          .width('100%')
-          .height(SpacingConstants.HEIGHT_DATE_PICKER)
-          .onChange((value: DatePickerResult) => {
-            const pickedYear: number = value.year === undefined ? this.pickerDate.getFullYear() : value.year;
-            const pickedMonth: number = value.month === undefined ? this.pickerDate.getMonth() + 1 : value.month;
-            const pickedDay: number = value.day === undefined ? this.pickerDate.getDate() : value.day;
-            this.pickerDate = new Date(pickedYear, pickedMonth - 1, pickedDay);
-          })
-      } else {
-        Text(this.formatTimeValue(this.pickerTime.getHours(), this.pickerTime.getMinutes()))
-          .fontSize(FontConstants.FONT_AUX)
-          .fontColor(ColorConstants.TEXT_SUB)
-          .width('100%')
-
-        TimePicker({
-          selected: this.pickerTime
-        })
-          .useMilitaryTime(true)
-          .width('100%')
-          .height(SpacingConstants.HEIGHT_TIME_PICKER)
-          .onChange((value: TimePickerResult) => {
-            const pickedHour: number = value.hour === undefined ? this.pickerTime.getHours() : value.hour;
-            const pickedMinute: number = value.minute === undefined ? this.pickerTime.getMinutes() : value.minute;
-            this.pickerTime = new Date(
-              this.pickerDate.getFullYear(), this.pickerDate.getMonth(), this.pickerDate.getDate(),
-              pickedHour, pickedMinute);
-          })
-      }
-
-      Row({ space: SpacingConstants.SPACE_CARD }) {
-        Button('取消')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_SUB)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .onClick(() => {
-            this.showPickerSheet = false;
-          })
-
-        Button('确定')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
+    Scroll() {
+      Column({ space: SpacingConstants.SPACE_CARD }) {
+        Text(this.pickingKind === PICK_KIND_DATE ? '选择日期' : '选择时间')
+          .fontSize(FontConstants.FONT_CARD_TITLE)
           .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-          .backgroundColor(ColorConstants.PRIMARY)
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .onClick(() => {
-            this.confirmPicker();
+          .fontColor(ColorConstants.TEXT_MAIN)
+          .width('100%')
+
+        if (this.pickingKind === PICK_KIND_DATE) {
+          Text(this.formatDateValue(this.pickerDate))
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .width('100%')
+
+          DatePicker({
+            start: new Date(this.pickerDate.getFullYear() - 1, 0, 1),
+            end: new Date(this.pickerDate.getFullYear() + 3, 11, 31),
+            selected: this.pickerDate
           })
+            .width('100%')
+            .height(SpacingConstants.HEIGHT_DATE_PICKER)
+            .onChange((value: DatePickerResult) => {
+              const pickedYear: number = value.year === undefined ? this.pickerDate.getFullYear() : value.year;
+              const pickedMonth: number = value.month === undefined ? this.pickerDate.getMonth() + 1 : value.month;
+              const pickedDay: number = value.day === undefined ? this.pickerDate.getDate() : value.day;
+              this.pickerDate = new Date(pickedYear, pickedMonth - 1, pickedDay);
+            })
+        } else {
+          Text(this.formatTimeValue(this.pickerTime.getHours(), this.pickerTime.getMinutes()))
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .width('100%')
+
+          TimePicker({
+            selected: this.pickerTime
+          })
+            .useMilitaryTime(true)
+            .width('100%')
+            .height(SpacingConstants.HEIGHT_TIME_PICKER)
+            .onChange((value: TimePickerResult) => {
+              const pickedHour: number = value.hour === undefined ? this.pickerTime.getHours() : value.hour;
+              const pickedMinute: number = value.minute === undefined ? this.pickerTime.getMinutes() : value.minute;
+              this.pickerTime = new Date(
+                this.pickerDate.getFullYear(), this.pickerDate.getMonth(), this.pickerDate.getDate(),
+                pickedHour, pickedMinute);
+            })
+        }
+
+        Row({ space: SpacingConstants.SPACE_CARD }) {
+          Button('取消')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .onClick(() => {
+              this.showPickerSheet = false;
+            })
+
+          Button('确定')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+            .backgroundColor(ColorConstants.PRIMARY)
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .onClick(() => {
+              this.confirmPicker();
+            })
+        }
+        .width('100%')
       }
       .width('100%')
+      .padding({
+        left: SpacingConstants.SPACE_PAGE,
+        right: SpacingConstants.SPACE_PAGE,
+        top: SpacingConstants.SPACE_GROUP,
+        bottom: SpacingConstants.SPACE_GROUP
+      })
+      .constraintSize({ maxWidth: 560 })
     }
     .width('100%')
-    .padding({
-      left: SpacingConstants.SPACE_PAGE,
-      right: SpacingConstants.SPACE_PAGE,
-      top: SpacingConstants.SPACE_GROUP,
-      bottom: SpacingConstants.SPACE_GROUP
-    })
+    .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -600,8 +581,8 @@ struct AdminEventTimeSlotPage {
       top: SpacingConstants.SPACE_CARD,
       bottom: SpacingConstants.SPACE_CARD
     })
-    .backgroundColor(ColorConstants.GLASS)
-    .backgroundBlurStyle(BlurStyle.Thick)
+    .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+    .attributeModifier(this.toolbarSurface)
     .border({
       width: {
         top: SpacingConstants.LINE_WIDTH
@@ -611,41 +592,46 @@ struct AdminEventTimeSlotPage {
   }
 
   build() {
-    Column() {
-      this.header()
-
-      if (this.isLoading) {
-        LoadingView({ text: '加载中…' })
-          .layoutWeight(1)
-      } else if (this.loadError) {
-        EmptyState({
-          message: '加载失败',
-          description: '时间段数据读取异常，请重试',
-          actionText: '重试',
-          onAction: (): void => {
-            this.loadPage();
+    Navigation() {
+      Column() {
+        if (this.isLoading) {
+          LoadingView({ text: '加载中…' })
+            .layoutWeight(1)
+        } else if (this.loadError) {
+          EmptyState({
+            message: '加载失败',
+            description: '时间段数据读取异常，请重试',
+            actionText: '重试',
+            onAction: (): void => {
+              this.loadPage();
+            }
+          })
+            .layoutWeight(1)
+        } else {
+          Scroll() {
+            this.contentBody()
           }
-        })
           .layoutWeight(1)
-      } else {
-        Scroll() {
-          this.contentBody()
-        }
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .bindSheet($$this.showPickerSheet, this.pickerSheet(), {
-          height: SheetSize.MEDIUM,
-          dragBar: false,
-          showClose: true,
-          backgroundColor: ColorConstants.BG_CARD
-        })
+          .width('100%')
+          .align(Alignment.Top)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .bindSheet($$this.showPickerSheet, this.pickerSheet(), this.nativeMediumSheetOptions)
 
-        this.formBottomBar()
+          this.formBottomBar()
+        }
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

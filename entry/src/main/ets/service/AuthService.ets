@@ -6,6 +6,7 @@ import { User } from '../model/User';
 import { DBHelper } from '../data/DBHelper';
 import { SeedData } from '../data/SeedData';
 import { UserDao } from '../data/UserDao';
+import { RemoteGateway } from '../data/RemoteGateway';
 
 const AUTH_TAG: string = 'AuthService';
 const PREFERENCES_NAME: string = 'campus_sports_preferences';
@@ -68,6 +69,16 @@ export class AuthService {
     }
 
     await AuthService.ensureReady(context);
+    if (RemoteGateway.isEnabled()) {
+      try {
+        result.user = await RemoteGateway.login(context, normalizedAccount, password);
+        result.success = true;
+        result.message = '登录成功';
+      } catch (err) {
+        result.message = (err as Error).message || '无法连接服务器，请检查网络与服务器设置';
+      }
+      return result;
+    }
     const userDao: UserDao = new UserDao();
     const user: User | null = await userDao.findByAccount(normalizedAccount);
     if (user === null) {
@@ -98,13 +109,16 @@ export class AuthService {
    */
   public static async getCurrentUser(context: common.Context): Promise<User | null> {
     await AuthService.ensureReady(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.getCurrentUser(context);
+    }
     const userId: number | null = await AuthService.getCurrentUserId(context);
     if (userId === null) {
       return null;
     }
     const userDao: UserDao = new UserDao();
     const user: User | null = await userDao.findById(userId);
-    if (user === null) {
+    if (user === null || !user.enabled) {
       await AuthService.clearCurrentUserId(context);
       return null;
     }
@@ -115,11 +129,12 @@ export class AuthService {
    * 退出登录：清除本地登录态。
    */
   public static async logout(context: common.Context): Promise<void> {
-    await AuthService.clearCurrentUserId(context);
+    await RemoteGateway.logout(context);
     Logger.info(AUTH_TAG, 'Logged out, login state cleared.');
   }
 
   public static async ensureReady(context: common.Context): Promise<void> {
+    await RemoteGateway.initialize(context);
     await DBHelper.getInstance().init(context);
     await SeedData.ensureSeedData();
   }

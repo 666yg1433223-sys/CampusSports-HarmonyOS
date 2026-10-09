@@ -1,0 +1,61 @@
+/** 校园发现页的内容层级；导航与选校弹层使用系统原生材质。 */
+export class EventsPageTheme {
+  static readonly HERO_BACKGROUND: string = '#17354A';
+  static readonly HERO_FOREGROUND: string = '#F8FAF6';
+  static readonly HERO_SECONDARY: string = '#CCD9DF';
+  static readonly HERO_ACCENT: string = '#D8ECA6';
+  static readonly COVER_LABEL_BACKGROUND: string = '#DDFFFFFF';
+  static readonly COVER_LABEL_TEXT: string = '#263E50';
+  static readonly SCHOOL_TITLE: number = 21;
+  static readonly SCHOOL_BADGE_SIZE: number = 18;
+  static readonly SCHOOL_HEADER_BADGE: number = 24;
+  static readonly SCHOOL_PICKER_BADGE: number = 32;
+  static readonly SEARCH_HEIGHT: number = 44;
+  static readonly CATEGORY_TOUCH: number = 64;
+  static readonly CATEGORY_ICON: number = 34;
+  static readonly CATEGORY_TILE: number = 44;
+  static readonly HERO_TITLE: number = 20;
+  static readonly HERO_ART_WIDTH: number = 96;
+  static readonly HERO_ART_HEIGHT: number = 128;
+  static readonly HERO_GAP: number = 10;
+  static readonly CAROUSEL_LIMIT: number = 5;
+  static readonly CAROUSEL_INTERVAL: number = 6000;
+  static readonly CAROUSEL_DURATION: number = 360;
+  static readonly CAROUSEL_INDICATOR_SPACE: number = 20;
+  static readonly CAROUSEL_DOT_SIZE: number = 6;
+  static readonly CAROUSEL_SELECTED_DOT: number = 16;
+  static readonly CAROUSEL_INDICATOR_BOTTOM: number = 6;
+  static readonly CARD_TITLE: number = 15;
+  static readonly CARD_TITLE_MIN_HEIGHT: number = 40;
+  static readonly COVER_HEIGHT: number = 98;
+  /** 展开态共用一条浏览动线：全宽推荐、两列赛事，避免固定侧栏留空。 */
+  static readonly WIDE_PAGE_MARGIN: number = 24;
+  static readonly WIDE_MIN: number = 600;
+  static readonly WIDE_CONTENT_MAX_WIDTH: number = 1080;
+  static readonly WIDE_SCHOOL_WIDTH: number = 176;
+  /** 推荐以摄影为主，整组卡片按同一宽高比展示，滑动时不随文案改变高度。 */
+  static readonly WIDE_FEATURE_MIN_HEIGHT: number = 208;
+  static readonly WIDE_FEATURE_MAX_HEIGHT: number = 256;
+  static readonly WIDE_FEATURE_RATIO: number = 3;
+  static readonly WIDE_FEATURE_TITLE: number = 22;
+  static readonly WIDE_FEATURE_ART_WIDTH: string = '56%';
+  static readonly WIDE_FEATURE_ART_FRACTION: number = 0.56;
+  static readonly WIDE_FEATURE_ART_RATIO: number = 1.68;
+  static readonly WIDE_FEATURE_INSET: number = 8;
+  static readonly WIDE_FEATURE_ART_RADIUS: number = 12;
+  static readonly WIDE_FEATURE_PADDING: number = 12;
+  static readonly WIDE_FEATURE_TEXT_GAP: number = 8;
+  static readonly WIDE_CATEGORY_GAP: number = 4;
+  static readonly WIDE_LIST_GAP: number = 4;
+  static readonly EVENT_COVER_RATIO: number = 2;
+  static readonly PHONE_COVER_RATIO: number = 1.6;
+  static readonly WIDE_EVENT_TITLE: number = 16;
+  static readonly WIDE_EVENT_INFO_MIN_HEIGHT: number = 108;
+  static readonly META_SIZE: number = 12;
+  static readonly LABEL_SIZE: number = 11;
+  static readonly LABEL_GAP: number = 6;
+  static readonly FILTER_HEIGHT: number = 48;
+  static readonly SHEET_ROW_HEIGHT: number = 56;
+  static readonly ICON_SIZE: number = 14;
+  static readonly GRID_GAP: number = 12;
+}

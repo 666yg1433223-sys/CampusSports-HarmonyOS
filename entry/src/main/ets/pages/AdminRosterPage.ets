@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -23,6 +25,7 @@ const ALL_ITEMS_ID: number = 0;
 @Entry
 @Component
 struct AdminRosterPage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State events: Array<Event> = [];
   @State eventItems: Array<EventItem> = [];
   @State selectedEventId: number = ALL_EVENTS_ID;
@@ -127,31 +130,10 @@ struct AdminRosterPage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('参赛名单')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '参赛名单',
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -343,88 +325,97 @@ struct AdminRosterPage {
   }
 
   build() {
-    Column() {
-      this.header()
-      this.eventFilterBar()
-      this.itemFilterBar()
+    Navigation() {
+      Column() {
+        this.eventFilterBar()
+        this.itemFilterBar()
 
-      Row() {
-        this.searchBar()
-      }
-      .width('100%')
-      .padding({
-        left: SpacingConstants.SPACE_PAGE,
-        right: SpacingConstants.SPACE_PAGE,
-        bottom: SpacingConstants.SPACE_CARD
-      })
+        Row() {
+          this.searchBar()
+        }
+        .width('100%')
+        .padding({
+          left: SpacingConstants.SPACE_PAGE,
+          right: SpacingConstants.SPACE_PAGE,
+          bottom: SpacingConstants.SPACE_CARD
+        })
 
-      if (this.isLoading) {
-        LoadingView({ text: '加载中…' })
-          .layoutWeight(1)
-      } else if (this.loadError) {
-        EmptyState({
-          message: '加载失败',
-          description: '名单数据读取异常，请重试',
-          actionText: '重试',
-          onAction: (): void => {
-            this.loadPageData();
+        if (this.isLoading) {
+          LoadingView({ text: '加载中…' })
+            .layoutWeight(1)
+        } else if (this.loadError) {
+          EmptyState({
+            message: '加载失败',
+            description: '名单数据读取异常，请重试',
+            actionText: '重试',
+            onAction: (): void => {
+              this.loadPageData();
+            }
+          })
+            .layoutWeight(1)
+        } else if (this.rosterItems.length === 0) {
+          EmptyState({
+            message: this.hasActiveFilter() ? '未找到匹配的参赛名单' : '暂无参赛名单',
+            description: this.hasActiveFilter() ? '可以更换赛事/项目或搜索关键词' : '报名审核通过后会自动出现在这里'
+          })
+            .layoutWeight(1)
+        } else if (this.isWide) {
+          Scroll() {
+            GridRow({
+              columns: 2,
+              gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
+            }) {
+              ForEach(this.rosterItems, (item: RosterItem) => {
+                GridCol({ span: 1 }) {
+                  this.rosterCard(item)
+                }
+              }, (item: RosterItem) => `${this.listVersion}_${item.registrationId}`)
+            }
+            .width('100%')
+            .padding({
+              left: SpacingConstants.SPACE_PAGE,
+              right: SpacingConstants.SPACE_PAGE,
+              bottom: SpacingConstants.SPACE_CARD
+            })
           }
-        })
           .layoutWeight(1)
-      } else if (this.rosterItems.length === 0) {
-        EmptyState({
-          message: this.hasActiveFilter() ? '未找到匹配的参赛名单' : '暂无参赛名单',
-          description: this.hasActiveFilter() ? '可以更换赛事/项目或搜索关键词' : '报名审核通过后会自动出现在这里'
-        })
-          .layoutWeight(1)
-      } else if (this.isWide) {
-        Scroll() {
-          GridRow({
-            columns: 2,
-            gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
-          }) {
+          .align(Alignment.TopStart)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .alignSelf(ItemAlign.Center)
+          .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+        } else {
+          List({ space: SpacingConstants.SPACE_CARD }) {
             ForEach(this.rosterItems, (item: RosterItem) => {
-              GridCol({ span: 1 }) {
+              ListItem() {
                 this.rosterCard(item)
               }
             }, (item: RosterItem) => `${this.listVersion}_${item.registrationId}`)
           }
           .width('100%')
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .alignSelf(ItemAlign.Center)
+          .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
           .padding({
             left: SpacingConstants.SPACE_PAGE,
             right: SpacingConstants.SPACE_PAGE,
             bottom: SpacingConstants.SPACE_CARD
           })
         }
-        .layoutWeight(1)
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .alignSelf(ItemAlign.Center)
-        .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
-      } else {
-        List({ space: SpacingConstants.SPACE_CARD }) {
-          ForEach(this.rosterItems, (item: RosterItem) => {
-            ListItem() {
-              this.rosterCard(item)
-            }
-          }, (item: RosterItem) => `${this.listVersion}_${item.registrationId}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .alignSelf(ItemAlign.Center)
-        .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_PAGE,
-          bottom: SpacingConstants.SPACE_CARD
-        })
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

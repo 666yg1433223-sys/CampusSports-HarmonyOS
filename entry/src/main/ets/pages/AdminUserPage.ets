@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { ColorConstants } from '../common/theme/ColorConstants';
 import { FontConstants } from '../common/theme/FontConstants';
@@ -21,6 +23,7 @@ const IMPORT_EXAMPLE: string =
 @Entry
 @Component
 struct AdminUserPage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State users: Array<User> = [];
   @State currentUserId: number = 0;
   @State isLoading: boolean = false;
@@ -154,31 +157,10 @@ struct AdminUserPage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('账号管理')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '账号管理',
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -401,180 +383,189 @@ struct AdminUserPage {
   }
 
   build() {
-    Column() {
-      this.header()
+    Navigation() {
+      Column() {
+        Scroll() {
+          Column({ space: SpacingConstants.SPACE_CARD }) {
+            Column() {
+              this.sectionTitle('手动新增账号', '账号唯一且不可修改，角色可选学生/教师/管理员')
 
-      Scroll() {
-        Column({ space: SpacingConstants.SPACE_CARD }) {
-          Column() {
-            this.sectionTitle('手动新增账号', '账号唯一且不可修改，角色可选学生/教师/管理员')
+              ForEach([this.formVersion], () => {
+                Column() {
+                  this.formInput('账号', this.formAccount, (value: string): void => {
+                    this.formAccount = value;
+                  }, '请输入账号（学号/工号）', false)
+                  this.formInput('姓名', this.formName, (value: string): void => {
+                    this.formName = value;
+                  }, '请输入姓名', false)
+                  this.formInput('密码', this.formPassword, (value: string): void => {
+                    this.formPassword = value;
+                  }, '请输入登录密码', true)
+                  this.formInput('学校', this.formSchool, (value: string): void => {
+                    this.formSchool = value;
+                  }, '请输入学校（缺省南宁学院）', false)
 
-            ForEach([this.formVersion], () => {
-              Column() {
-                this.formInput('账号', this.formAccount, (value: string): void => {
-                  this.formAccount = value;
-                }, '请输入账号（学号/工号）', false)
-                this.formInput('姓名', this.formName, (value: string): void => {
-                  this.formName = value;
-                }, '请输入姓名', false)
-                this.formInput('密码', this.formPassword, (value: string): void => {
-                  this.formPassword = value;
-                }, '请输入登录密码', true)
-                this.formInput('学校', this.formSchool, (value: string): void => {
-                  this.formSchool = value;
-                }, '请输入学校（缺省南宁学院）', false)
+                  Text('角色')
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(ColorConstants.TEXT_SUB)
+                    .width('100%')
 
-                Text('角色')
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_SUB)
+                  Row({ space: SpacingConstants.SPACE_ITEM }) {
+                    this.roleChip('学生', User.ROLE_STUDENT)
+                    this.roleChip('教师', User.ROLE_TEACHER)
+                    this.roleChip('管理员', User.ROLE_ADMIN)
+                  }
                   .width('100%')
 
-                Row({ space: SpacingConstants.SPACE_ITEM }) {
-                  this.roleChip('学生', User.ROLE_STUDENT)
-                  this.roleChip('教师', User.ROLE_TEACHER)
-                  this.roleChip('管理员', User.ROLE_ADMIN)
+                  this.formInput('学院', this.formCollege, (value: string): void => {
+                    this.formCollege = value;
+                  }, '请输入学院（可空）', false)
+                  this.formInput('班级', this.formClassName, (value: string): void => {
+                    this.formClassName = value;
+                  }, '请输入班级（可空）', false)
                 }
                 .width('100%')
+              }, (version: number) => version.toString())
 
-                this.formInput('学院', this.formCollege, (value: string): void => {
-                  this.formCollege = value;
-                }, '请输入学院（可空）', false)
-                this.formInput('班级', this.formClassName, (value: string): void => {
-                  this.formClassName = value;
-                }, '请输入班级（可空）', false)
+              if (this.formMessage !== '') {
+                Text(this.formMessage)
+                  .fontSize(FontConstants.FONT_AUX)
+                  .fontColor(ColorConstants.DANGER)
+                  .width('100%')
               }
-              .width('100%')
-            }, (version: number) => version.toString())
 
-            if (this.formMessage !== '') {
-              Text(this.formMessage)
-                .fontSize(FontConstants.FONT_AUX)
-                .fontColor(ColorConstants.DANGER)
+              Button('新增账号')
                 .width('100%')
+                .height(SpacingConstants.HEIGHT_BUTTON)
+                .fontSize(FontConstants.FONT_BODY)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+                .backgroundColor(ColorConstants.PRIMARY)
+                .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+                .margin({ top: SpacingConstants.SPACE_CARD })
+                .onClick(() => {
+                  this.handleCreate();
+                })
             }
+            .width('100%')
+            .padding(SpacingConstants.SPACE_CARD_PADDING)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .borderRadius(SpacingConstants.RADIUS_CARD)
 
-            Button('新增账号')
-              .width('100%')
-              .height(SpacingConstants.HEIGHT_BUTTON)
-              .fontSize(FontConstants.FONT_BODY)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-              .backgroundColor(ColorConstants.PRIMARY)
-              .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-              .margin({ top: SpacingConstants.SPACE_CARD })
-              .onClick(() => {
-                this.handleCreate();
-              })
-          }
-          .width('100%')
-          .padding(SpacingConstants.SPACE_CARD_PADDING)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .borderRadius(SpacingConstants.RADIUS_CARD)
+            Column() {
+              this.sectionTitle('批量导入', '每行一个账号，字段用逗号或空格分隔')
 
-          Column() {
-            this.sectionTitle('批量导入', '每行一个账号，字段用逗号或空格分隔')
-
-            TextArea({ placeholder: IMPORT_EXAMPLE, text: this.importText })
-              .fontSize(FontConstants.FONT_AUX)
-              .fontColor(ColorConstants.TEXT_MAIN)
-              .placeholderColor(ColorConstants.TEXT_WEAK)
-              .caretColor(ColorConstants.PRIMARY)
-              .height(SpacingConstants.HEIGHT_TEXTAREA * 2)
-              .backgroundColor(ColorConstants.BG_PAGE)
-              .border({ width: SpacingConstants.LINE_WIDTH, color: ColorConstants.LINE })
-              .borderRadius(SpacingConstants.RADIUS_INPUT)
-              .padding(SpacingConstants.SPACE_CARD_PADDING)
-              .width('100%')
-              .margin({ top: SpacingConstants.SPACE_CARD })
-              .onChange((value: string) => {
-                this.importText = value;
-              })
-
-            Text('格式：账号 姓名 密码 角色 学校 学院 班级（学校缺省南宁学院，学院/班级可空）')
-              .fontSize(FontConstants.FONT_SMALL)
-              .fontColor(ColorConstants.TEXT_WEAK)
-              .width('100%')
-              .margin({ top: SpacingConstants.SPACE_ITEM })
-
-            if (this.importResult !== '') {
-              Text(this.importResult)
+              TextArea({ placeholder: IMPORT_EXAMPLE, text: this.importText })
                 .fontSize(FontConstants.FONT_AUX)
-                .fontColor(this.importResult.indexOf('失败 0 条') >= 0 ?
-                  ColorConstants.SUCCESS : ColorConstants.DANGER)
+                .fontColor(ColorConstants.TEXT_MAIN)
+                .placeholderColor(ColorConstants.TEXT_WEAK)
+                .caretColor(ColorConstants.PRIMARY)
+                .height(SpacingConstants.HEIGHT_TEXTAREA * 2)
+                .backgroundColor(ColorConstants.BG_PAGE)
+                .border({ width: SpacingConstants.LINE_WIDTH, color: ColorConstants.LINE })
+                .borderRadius(SpacingConstants.RADIUS_INPUT)
+                .padding(SpacingConstants.SPACE_CARD_PADDING)
+                .width('100%')
+                .margin({ top: SpacingConstants.SPACE_CARD })
+                .onChange((value: string) => {
+                  this.importText = value;
+                })
+
+              Text('格式：账号 姓名 密码 角色 学校 学院 班级（学校缺省南宁学院，学院/班级可空）')
+                .fontSize(FontConstants.FONT_SMALL)
+                .fontColor(ColorConstants.TEXT_WEAK)
                 .width('100%')
                 .margin({ top: SpacingConstants.SPACE_ITEM })
-            }
 
-            Button('开始导入')
-              .width('100%')
-              .height(SpacingConstants.HEIGHT_BUTTON)
-              .fontSize(FontConstants.FONT_BODY)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-              .backgroundColor(ColorConstants.PRIMARY)
-              .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-              .margin({ top: SpacingConstants.SPACE_CARD })
-              .onClick(() => {
-                this.handleImport();
-              })
-          }
-          .width('100%')
-          .padding(SpacingConstants.SPACE_CARD_PADDING)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .borderRadius(SpacingConstants.RADIUS_CARD)
-
-          Column() {
-            this.sectionTitle('账号列表', '共 ' + this.users.length.toString() + ' 个账号，可启用/禁用')
-
-            if (this.isWide) {
-              GridRow({
-                columns: this.currentBreakpoint === 'lg' ? 3 : 2,
-                gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
-              }) {
-                ForEach(this.users, (user: User) => {
-                  GridCol({ span: 1 }) {
-                    this.userCard(user)
-                  }
-                }, (user: User) => `${user.id}-${user.enabled}`)
+              if (this.importResult !== '') {
+                Text(this.importResult)
+                  .fontSize(FontConstants.FONT_AUX)
+                  .fontColor(this.importResult.indexOf('失败 0 条') >= 0 ?
+                    ColorConstants.SUCCESS : ColorConstants.DANGER)
+                  .width('100%')
+                  .margin({ top: SpacingConstants.SPACE_ITEM })
               }
-              .width('100%')
-              .margin({ top: SpacingConstants.SPACE_CARD })
-            } else {
-              ForEach(this.users, (user: User, index: number) => {
-                Column() {
-                  this.userRow(user)
 
-                  if (index < this.users.length - 1) {
-                    Divider()
-                      .color(ColorConstants.LINE)
-                  }
+              Button('开始导入')
+                .width('100%')
+                .height(SpacingConstants.HEIGHT_BUTTON)
+                .fontSize(FontConstants.FONT_BODY)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+                .backgroundColor(ColorConstants.PRIMARY)
+                .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+                .margin({ top: SpacingConstants.SPACE_CARD })
+                .onClick(() => {
+                  this.handleImport();
+                })
+            }
+            .width('100%')
+            .padding(SpacingConstants.SPACE_CARD_PADDING)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .borderRadius(SpacingConstants.RADIUS_CARD)
+
+            Column() {
+              this.sectionTitle('账号列表', '共 ' + this.users.length.toString() + ' 个账号，可启用/禁用')
+
+              if (this.isWide) {
+                GridRow({
+                  columns: 2,
+                  gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
+                }) {
+                  ForEach(this.users, (user: User) => {
+                    GridCol({ span: 1 }) {
+                      this.userCard(user)
+                    }
+                  }, (user: User) => `${user.id}-${user.enabled}`)
                 }
                 .width('100%')
-              }, (user: User) => `${user.id}-${user.enabled}`)
+                .margin({ top: SpacingConstants.SPACE_CARD })
+              } else {
+                ForEach(this.users, (user: User, index: number) => {
+                  Column() {
+                    this.userRow(user)
+
+                    if (index < this.users.length - 1) {
+                      Divider()
+                        .color(ColorConstants.LINE)
+                    }
+                  }
+                  .width('100%')
+                }, (user: User) => `${user.id}-${user.enabled}`)
+              }
             }
+            .width('100%')
+            .padding(SpacingConstants.SPACE_CARD_PADDING)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .borderRadius(SpacingConstants.RADIUS_CARD)
           }
           .width('100%')
-          .padding(SpacingConstants.SPACE_CARD_PADDING)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .borderRadius(SpacingConstants.RADIUS_CARD)
+          .constraintSize({ maxWidth: this.isWide ? 840 : 10000 })
+          .alignSelf(ItemAlign.Center)
+          .padding({
+            left: SpacingConstants.SPACE_PAGE,
+            right: SpacingConstants.SPACE_PAGE,
+            top: SpacingConstants.SPACE_CARD,
+            bottom: SpacingConstants.SPACE_GROUP
+          })
         }
+        .layoutWeight(1)
         .width('100%')
-        .constraintSize({ maxWidth: this.isWide ? 840 : 10000 })
-        .alignSelf(ItemAlign.Center)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_PAGE,
-          top: SpacingConstants.SPACE_CARD,
-          bottom: SpacingConstants.SPACE_GROUP
-        })
+        .align(Alignment.Top)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
       }
-      .layoutWeight(1)
-      .align(Alignment.TopStart)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

@@ -3,6 +3,7 @@ import { Logger } from '../common/utils/Logger';
 import { User } from '../model/User';
 import { AuthService, LoginResult } from './AuthService';
 import { UserService } from './UserService';
+import { RemoteGateway } from '../data/RemoteGateway';
 
 const DEV_LOGIN_TAG: string = 'DevQuickLoginService';
 
@@ -32,13 +33,15 @@ export class DevQuickLoginService {
     if (role === User.ROLE_ADMIN) {
       account = DevQuickLoginService.ADMIN_ACCOUNT;
     } else if (role === User.ROLE_TEACHER) {
-      const ensureResult = await UserService.ensureDevAccountExists(context,
-        DevQuickLoginService.TEACHER_ACCOUNT, DevQuickLoginService.TEACHER_NAME,
-        DevQuickLoginService.DEFAULT_PASSWORD, User.ROLE_TEACHER);
-      if (!ensureResult.success) {
-        const failed: LoginResult = new LoginResult();
-        failed.message = ensureResult.message;
-        return failed;
+      if (!RemoteGateway.isEnabled()) {
+        const ensureResult = await UserService.ensureDevAccountExists(context,
+          DevQuickLoginService.TEACHER_ACCOUNT, DevQuickLoginService.TEACHER_NAME,
+          DevQuickLoginService.DEFAULT_PASSWORD, User.ROLE_TEACHER);
+        if (!ensureResult.success) {
+          const failed: LoginResult = new LoginResult();
+          failed.message = ensureResult.message;
+          return failed;
+        }
       }
       account = DevQuickLoginService.TEACHER_ACCOUNT;
     } else if (role === User.ROLE_STUDENT) {

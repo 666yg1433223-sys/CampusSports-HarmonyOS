@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { Event } from '../model/Event';
@@ -53,11 +54,19 @@ export class ClassDistributionItem {
  */
 export class StatsService {
   public static async getEventOptions(context: common.Context): Promise<Array<Event>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Event>>('StatsService', 'getEventOptions', []);
+    }
     await DBHelper.getInstance().init(context);
     return await new EventDao().findAll();
   }
 
   public static async getEventStatusOverview(context: common.Context): Promise<EventStatusStat> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<EventStatusStat>('StatsService', 'getEventStatusOverview', []);
+    }
     await DBHelper.getInstance().init(context);
     const stat: EventStatusStat = new EventStatusStat();
     const events: Array<Event> = await new EventDao().findAll();
@@ -79,6 +88,10 @@ export class StatsService {
 
   public static async getEventDetailStat(context: common.Context,
     eventId: number, className: string = ''): Promise<EventDetailStat> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<EventDetailStat>('StatsService', 'getEventDetailStat', [eventId, className]);
+    }
     await DBHelper.getInstance().init(context);
     const stat: EventDetailStat = new EventDetailStat();
     const itemDao: EventItemDao = new EventItemDao();
@@ -131,6 +144,10 @@ export class StatsService {
 
   public static async getItemDistribution(context: common.Context,
     eventId: number, className: string = ''): Promise<Array<ItemDistributionItem>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<ItemDistributionItem>>('StatsService', 'getItemDistribution', [eventId, className]);
+    }
     await DBHelper.getInstance().init(context);
     const result: Array<ItemDistributionItem> = [];
     const items: Array<EventItem> = await new EventItemDao().findByEventId(eventId);
@@ -161,6 +178,10 @@ export class StatsService {
    */
   public static async getClassDistribution(context: common.Context,
     eventId: number, className: string = ''): Promise<Array<ClassDistributionItem>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<ClassDistributionItem>>('StatsService', 'getClassDistribution', [eventId, className]);
+    }
     await DBHelper.getInstance().init(context);
     const normalizedClass: string = className.trim();
     const counts: Map<string, number> = new Map();

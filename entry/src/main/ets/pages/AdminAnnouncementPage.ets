@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -8,6 +10,7 @@ import { Logger } from '../common/utils/Logger';
 import { BreakpointSystem } from '../common/utils/BreakpointSystem';
 import { EventAnnouncement } from '../model/EventAnnouncement';
 import { AnnouncementSaveResult, AnnouncementService } from '../service/AnnouncementService';
+import { NotificationService } from '../service/NotificationService';
 
 const ADMIN_ANNOUNCEMENT_TAG: string = 'AdminAnnouncementPage';
 
@@ -18,6 +21,8 @@ const ADMIN_ANNOUNCEMENT_TAG: string = 'AdminAnnouncementPage';
 @Entry
 @Component
 struct AdminAnnouncementPage {
+  private nativeLargeSheetOptions: SheetOptions = AppSurface.sheetOptions(SheetSize.LARGE);
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State eventId: number = 0;
   @State eventName: string = '';
   @State announcementList: Array<EventAnnouncement> = [];
@@ -31,7 +36,7 @@ struct AdminAnnouncementPage {
   @State formContent: string = '';
   @State formError: string = '';
   @State isSaving: boolean = false;
-  @State isDeleting: boolean = false;
+  @State isRemovingAnnouncement: boolean = false;
   @State isWide: boolean = false;
   private breakpointSystem: BreakpointSystem = new BreakpointSystem();
 
@@ -110,6 +115,8 @@ struct AdminAnnouncementPage {
     }
     this.formError = '';
     this.isSaving = true;
+    const notificationEpoch: number = NotificationService.getSessionEpoch();
+    const notificationEventId: number = this.eventId;
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       let result: AnnouncementSaveResult;
@@ -124,6 +131,7 @@ struct AdminAnnouncementPage {
         result = await AnnouncementService.updateAnnouncement(context, announcement);
       }
       if (result.success) {
+        NotificationService.syncAnnouncement(context, notificationEventId, notificationEpoch);
         this.showFormSheet = false;
         await this.loadAnnouncements();
         this.getUIContext().getPromptAction().showToast({ message: result.message });
@@ -139,7 +147,7 @@ struct AdminAnnouncementPage {
   }
 
   private confirmDelete(announcement: EventAnnouncement): void {
-    if (this.isDeleting) {
+    if (this.isRemovingAnnouncement) {
       return;
     }
     this.getUIContext().showAlertDialog({
@@ -162,14 +170,17 @@ struct AdminAnnouncementPage {
   }
 
   private async handleDelete(announcementId: number): Promise<void> {
-    if (this.isDeleting) {
+    if (this.isRemovingAnnouncement) {
       return;
     }
-    this.isDeleting = true;
+    this.isRemovingAnnouncement = true;
+    const notificationEpoch: number = NotificationService.getSessionEpoch();
+    const notificationEventId: number = this.eventId;
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const deleted: boolean = await AnnouncementService.deleteAnnouncement(context, announcementId);
       if (deleted) {
+        NotificationService.syncAnnouncement(context, notificationEventId, notificationEpoch);
         await this.loadAnnouncements();
         this.getUIContext().getPromptAction().showToast({ message: '公告已删除' });
       } else {
@@ -179,7 +190,7 @@ struct AdminAnnouncementPage {
       Logger.error(ADMIN_ANNOUNCEMENT_TAG, `Delete announcement failed: ${JSON.stringify(err)}`);
       this.getUIContext().getPromptAction().showToast({ message: '删除失败，请稍后重试' });
     } finally {
-      this.isDeleting = false;
+      this.isRemovingAnnouncement = false;
     }
   }
 
@@ -202,44 +213,12 @@ struct AdminAnnouncementPage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text(this.getTitleText())
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-
-      Text('发布')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.PRIMARY)
-        .padding({
-          left: SpacingConstants.SPACE_ITEM,
-          right: SpacingConstants.SPACE_PAGE
-        })
-        .onClick(() => {
-          this.startCreate();
-        })
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: this.getTitleText(),
+      actionLabel: '发布',
+      onBack: (): void => { this.goBack(); },
+      onAction: (): void => { this.startCreate(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -421,127 +400,138 @@ struct AdminAnnouncementPage {
 
   @Builder
   formSheet() {
-    Column({ space: SpacingConstants.SPACE_CARD }) {
-      Text(this.editingAnnouncementId === 0 ? '发布公告' : '编辑公告')
-        .fontSize(FontConstants.FONT_CARD_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
+    Scroll() {
+      Column({ space: SpacingConstants.SPACE_CARD }) {
+        Text(this.editingAnnouncementId === 0 ? '发布公告' : '编辑公告')
+          .fontSize(FontConstants.FONT_CARD_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ColorConstants.TEXT_MAIN)
+          .width('100%')
+
+        Column({ space: SpacingConstants.SPACE_ITEM }) {
+          this.fieldLabel('公告标题 *')
+          TextInput({ placeholder: '请输入公告标题', text: this.formTitle })
+            .type(InputType.Normal)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_MAIN)
+            .placeholderColor(ColorConstants.TEXT_WEAK)
+            .caretColor(ColorConstants.PRIMARY)
+            .height(SpacingConstants.HEIGHT_INPUT)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_INPUT)
+            .padding({
+              left: SpacingConstants.SPACE_CARD_PADDING,
+              right: SpacingConstants.SPACE_CARD_PADDING
+            })
+            .onChange((value: string) => {
+              this.formTitle = value;
+            })
+        }
         .width('100%')
 
-      Column({ space: SpacingConstants.SPACE_ITEM }) {
-        this.fieldLabel('公告标题 *')
-        TextInput({ placeholder: '请输入公告标题', text: this.formTitle })
-          .type(InputType.Normal)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_MAIN)
-          .placeholderColor(ColorConstants.TEXT_WEAK)
-          .caretColor(ColorConstants.PRIMARY)
-          .height(SpacingConstants.HEIGHT_INPUT)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_INPUT)
-          .padding({
-            left: SpacingConstants.SPACE_CARD_PADDING,
-            right: SpacingConstants.SPACE_CARD_PADDING
-          })
-          .onChange((value: string) => {
-            this.formTitle = value;
-          })
+        Column({ space: SpacingConstants.SPACE_ITEM }) {
+          this.fieldLabel('公告内容 *')
+          TextArea({ placeholder: '请输入公告内容', text: this.formContent })
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_MAIN)
+            .placeholderColor(ColorConstants.TEXT_WEAK)
+            .caretColor(ColorConstants.PRIMARY)
+            .height(SpacingConstants.HEIGHT_TEXTAREA * 2)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_INPUT)
+            .padding({
+              left: SpacingConstants.SPACE_CARD_PADDING,
+              right: SpacingConstants.SPACE_CARD_PADDING,
+              top: SpacingConstants.SPACE_CARD,
+              bottom: SpacingConstants.SPACE_CARD
+            })
+            .onChange((value: string) => {
+              this.formContent = value;
+            })
+        }
+        .width('100%')
+
+        if (this.formError !== '') {
+          Text(this.formError)
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.DANGER)
+            .width('100%')
+        }
+
+        Row({ space: SpacingConstants.SPACE_CARD }) {
+          Button('取消')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .enabled(!this.isSaving)
+            .onClick(() => {
+              this.showFormSheet = false;
+            })
+
+          Button(this.isSaving ? '保存中…' : '保存')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+            .backgroundColor(this.isSaving ? ColorConstants.PRIMARY_DARK : ColorConstants.PRIMARY)
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .enabled(!this.isSaving)
+            .onClick(() => {
+              this.handleSave();
+            })
+        }
+        .width('100%')
       }
       .width('100%')
-
-      Column({ space: SpacingConstants.SPACE_ITEM }) {
-        this.fieldLabel('公告内容 *')
-        TextArea({ placeholder: '请输入公告内容', text: this.formContent })
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_MAIN)
-          .placeholderColor(ColorConstants.TEXT_WEAK)
-          .caretColor(ColorConstants.PRIMARY)
-          .height(SpacingConstants.HEIGHT_TEXTAREA * 2)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_INPUT)
-          .padding({
-            left: SpacingConstants.SPACE_CARD_PADDING,
-            right: SpacingConstants.SPACE_CARD_PADDING,
-            top: SpacingConstants.SPACE_CARD,
-            bottom: SpacingConstants.SPACE_CARD
-          })
-          .onChange((value: string) => {
-            this.formContent = value;
-          })
-      }
-      .width('100%')
-
-      if (this.formError !== '') {
-        Text(this.formError)
-          .fontSize(FontConstants.FONT_AUX)
-          .fontColor(ColorConstants.DANGER)
-          .width('100%')
-      }
-
-      Row({ space: SpacingConstants.SPACE_CARD }) {
-        Button('取消')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_SUB)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .enabled(!this.isSaving)
-          .onClick(() => {
-            this.showFormSheet = false;
-          })
-
-        Button(this.isSaving ? '保存中…' : '保存')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-          .backgroundColor(this.isSaving ? ColorConstants.PRIMARY_DARK : ColorConstants.PRIMARY)
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .enabled(!this.isSaving)
-          .onClick(() => {
-            this.handleSave();
-          })
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .constraintSize({ maxWidth: this.isWide ? 560 : 10000 })
-    .alignSelf(ItemAlign.Center)
-    .padding({
-      left: SpacingConstants.SPACE_PAGE,
-      right: SpacingConstants.SPACE_PAGE,
-      top: SpacingConstants.SPACE_GROUP,
-      bottom: SpacingConstants.SPACE_GROUP
-    })
-  }
-
-  build() {
-    Column() {
-      this.header()
-      this.listContent()
+      .constraintSize({ maxWidth: this.isWide ? 560 : 10000 })
+      .alignSelf(ItemAlign.Center)
+      .padding({
+        left: SpacingConstants.SPACE_PAGE,
+        right: SpacingConstants.SPACE_PAGE,
+        top: SpacingConstants.SPACE_GROUP,
+        bottom: SpacingConstants.SPACE_GROUP
+      })
     }
     .width('100%')
     .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+
+  build() {
+    Navigation() {
+      Column() {
+        this.listContent()
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
+      .bindSheet($$this.showFormSheet, this.formSheet(), this.nativeLargeSheetOptions)
+    }
+    .width('100%')
+    .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
-    .bindSheet($$this.showFormSheet, this.formSheet(), {
-      height: SheetSize.LARGE,
-      dragBar: false,
-      showClose: true,
-      backgroundColor: ColorConstants.BG_CARD
-    })
   }
 }

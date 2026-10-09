@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { DateTimeUtil } from '../common/utils/DateTimeUtil';
@@ -23,12 +24,20 @@ export interface AnnouncementSaveResult {
 export class AnnouncementService {
   public static async getAnnouncementsByEvent(context: common.Context,
     eventId: number): Promise<Array<EventAnnouncement>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<EventAnnouncement>>('AnnouncementService', 'getAnnouncementsByEvent', [eventId]);
+    }
     await AnnouncementService.ensureReady(context);
     return await new EventAnnouncementDao().findByEventId(eventId);
   }
 
   public static async createAnnouncement(context: common.Context, eventId: number,
     title: string, content: string): Promise<AnnouncementSaveResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<AnnouncementSaveResult>('AnnouncementService', 'createAnnouncement', [eventId, title, content]);
+    }
     const error: string = AnnouncementService.validate(title, content);
     if (error !== '') {
       return { success: false, message: error };
@@ -46,6 +55,10 @@ export class AnnouncementService {
 
   public static async updateAnnouncement(context: common.Context,
     announcement: EventAnnouncement): Promise<AnnouncementSaveResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<AnnouncementSaveResult>('AnnouncementService', 'updateAnnouncement', [announcement]);
+    }
     const error: string = AnnouncementService.validate(announcement.title, announcement.content);
     if (error !== '') {
       return { success: false, message: error };
@@ -59,6 +72,10 @@ export class AnnouncementService {
   }
 
   public static async deleteAnnouncement(context: common.Context, announcementId: number): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('AnnouncementService', 'deleteAnnouncement', [announcementId]);
+    }
     await AnnouncementService.ensureReady(context);
     const dao: EventAnnouncementDao = new EventAnnouncementDao();
     const announcement: EventAnnouncement | null = await dao.findById(announcementId);
@@ -79,6 +96,10 @@ export class AnnouncementService {
    */
   public static async setAnnouncementTop(context: common.Context,
     announcementId: number, isTop: boolean): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('AnnouncementService', 'setAnnouncementTop', [announcementId, isTop]);
+    }
     await AnnouncementService.ensureReady(context);
     const updatedCount: number = await new EventAnnouncementDao().updateTopStatus(announcementId, isTop);
     Logger.info(ANNOUNCEMENT_TAG, `Announcement ${announcementId} isTop=${isTop}, affected rows: ${updatedCount}`);

@@ -1,12 +1,44 @@
-/node_modules
-/oh_modules
-/local.properties
-/.idea
-**/build
-/.hvigor
-.cxx
-/.clangd
-/.clang-format
-/.clang-tidy
-**/.test
-/.appanalyzer
+# Dependencies and generated build output
+node_modules/
+oh_modules/
+.hvigor/
+**/build/
+.cxx/
+.clangd/
+.clang-format
+.clang-tidy
+**/.test/
+.appanalyzer/
+
+# IDE and machine-specific configuration
+.idea/
+.vscode/
+local.properties
+.DS_Store
+Thumbs.db
+
+# Runtime data, logs, credentials and signing material
+.local/
+.env
+.env.*
+!.env.example
+*.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.key
+*.pem
+*.cer
+*.p7b
+*.hap
+*.hsp
+*.app
+
+# Local collaboration notes are not the public project guide
+/AGENTS.md
+/docs/HN-*_执行回执.md

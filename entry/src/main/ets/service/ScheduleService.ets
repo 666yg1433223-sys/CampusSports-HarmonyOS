@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Schedule } from '../model/Schedule';
 import { DBHelper } from '../data/DBHelper';
@@ -33,19 +34,41 @@ export class ScheduleGenerationResult {
  * 编排策略在 ScheduleAlgorithm 纯函数实现，本服务只负责校验结果并写入 schedule 表。
  */
 export class ScheduleService {
+  /** 实况窗读取项目参赛单位，联网时与赛事和赛程保持同一数据来源。 */
+  public static async getTeamsByEventItem(context: common.Context, eventItemId: number): Promise<Array<Team>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Team>>('ScheduleService', 'getTeamsByEventItem', [eventItemId]);
+    }
+    await ScheduleService.ensureReady(context);
+    return await new TeamDao().findByEventItemId(eventItemId);
+  }
+
   public static async getScheduleByEvent(context: common.Context, eventId: number): Promise<Array<Schedule>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Schedule>>('ScheduleService', 'getScheduleByEvent', [eventId]);
+    }
     await ScheduleService.ensureReady(context);
     return await new ScheduleDao().findByEventId(eventId);
   }
 
   /** 查询一个团体项目的赛程；项目级流程不得退回整赛事查询。 */
   public static async getScheduleByEventItem(context: common.Context, eventItemId: number): Promise<Array<Schedule>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Schedule>>('ScheduleService', 'getScheduleByEventItem', [eventItemId]);
+    }
     await ScheduleService.ensureReady(context);
     return await new ScheduleDao().findByEventItemId(eventItemId);
   }
 
   /** 查询单场比赛（结果录入/修改前读取对阵与状态）。 */
   public static async getScheduleById(context: common.Context, scheduleId: number): Promise<Schedule | null> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Schedule | null>('ScheduleService', 'getScheduleById', [scheduleId]);
+    }
     await ScheduleService.ensureReady(context);
     return await new ScheduleDao().findById(scheduleId);
   }
@@ -56,6 +79,10 @@ export class ScheduleService {
    */
   public static async updateScheduleTeams(context: common.Context, scheduleId: number,
     teamAId: number | null, teamBId: number | null): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('ScheduleService', 'updateScheduleTeams', [scheduleId, teamAId, teamBId]);
+    }
     await ScheduleService.ensureReady(context);
     const dao: ScheduleDao = new ScheduleDao();
     const schedule: Schedule | null = await dao.findById(scheduleId);
@@ -71,6 +98,10 @@ export class ScheduleService {
   /** 更新某场比赛状态（scheduled / finished）。 */
   public static async updateScheduleStatus(context: common.Context, scheduleId: number,
     status: string): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('ScheduleService', 'updateScheduleStatus', [scheduleId, status]);
+    }
     await ScheduleService.ensureReady(context);
     const dao: ScheduleDao = new ScheduleDao();
     const schedule: Schedule | null = await dao.findById(scheduleId);
@@ -92,6 +123,10 @@ export class ScheduleService {
   public static async generateAndSaveSchedule(context: common.Context, eventId: number,
     teamIds: Array<string>, venues: Array<VenueInput>,
     slots: Array<TimeSlotInput>): Promise<ScheduleGenerationResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<ScheduleGenerationResult>('ScheduleService', 'generateAndSaveSchedule', [eventId, teamIds, venues, slots]);
+    }
     await ScheduleService.ensureReady(context);
     const result: ScheduleGenerationResult = new ScheduleGenerationResult();
     const eventItemId: number | null = await ScheduleService.resolveUniqueEventItemId(teamIds);
@@ -107,6 +142,10 @@ export class ScheduleService {
   public static async generateAndSaveScheduleByEventItem(context: common.Context, eventId: number,
     eventItemId: number, teamIds: Array<string>, venues: Array<VenueInput>,
     slots: Array<TimeSlotInput>): Promise<ScheduleGenerationResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<ScheduleGenerationResult>('ScheduleService', 'generateAndSaveScheduleByEventItem', [eventId, eventItemId, teamIds, venues, slots]);
+    }
     const result: ScheduleGenerationResult = new ScheduleGenerationResult();
     await ScheduleService.ensureReady(context);
     const validationMessage: string = await ScheduleService.validateGenerationRequest(
@@ -163,6 +202,10 @@ export class ScheduleService {
 
   /** 删除某赛事的全部赛程记录（重新生成前调用），返回删除条数。 */
   public static async deleteSchedulesByEvent(context: common.Context, eventId: number): Promise<number> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<number>('ScheduleService', 'deleteSchedulesByEvent', [eventId]);
+    }
     await ScheduleService.ensureReady(context);
     const dao: ScheduleDao = new ScheduleDao();
     const existing: Array<Schedule> = await dao.findByEventId(eventId);
@@ -179,6 +222,10 @@ export class ScheduleService {
 
   /** 仅删除一个项目的赛程；重新生成项目时必须使用本方法。 */
   public static async deleteSchedulesByEventItem(context: common.Context, eventItemId: number): Promise<number> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<number>('ScheduleService', 'deleteSchedulesByEventItem', [eventItemId]);
+    }
     await ScheduleService.ensureReady(context);
     const deletedCount: number = await new ScheduleDao().deleteByEventItemId(eventItemId);
     if (deletedCount > 0) {

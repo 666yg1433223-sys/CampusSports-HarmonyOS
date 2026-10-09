@@ -43,6 +43,10 @@
     {
       "name": "glass",
       "value": "#CCFFFFFF"
+    },
+    {
+      "name": "floating_bar_tint",
+      "value": "#26FFFFFF"
     }
   ]
 }

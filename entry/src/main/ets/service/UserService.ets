@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { User } from '../model/User';
@@ -37,6 +38,10 @@ export class UserService {
   public static async createUser(context: common.Context, account: string, name: string,
     password: string, role: string, school: string, college: string,
     className: string): Promise<ProfileResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<ProfileResult>('UserService', 'createUser', [account, name, password, role, school, college, className]);
+    }
     const result: ProfileResult = new ProfileResult();
     const trimmedAccount: string = account.trim();
     const trimmedName: string = name.trim();
@@ -87,6 +92,12 @@ export class UserService {
    */
   public static async ensureDevAccountExists(context: common.Context, account: string,
     name: string, password: string, role: string): Promise<ProfileResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      const unavailable: ProfileResult = new ProfileResult();
+      unavailable.message = '联网模式不自动创建开发账号，请使用已导入的账号登录';
+      return unavailable;
+    }
     const result: ProfileResult = new ProfileResult();
     await AuthService.ensureReady(context);
     const userDao: UserDao = new UserDao();
@@ -114,6 +125,10 @@ export class UserService {
    */
   public static async batchCreateUsers(context: common.Context,
     text: string): Promise<BatchImportResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<BatchImportResult>('UserService', 'batchCreateUsers', [text]);
+    }
     const result: BatchImportResult = new BatchImportResult();
     await AuthService.ensureReady(context);
     const userDao: UserDao = new UserDao();
@@ -178,6 +193,10 @@ export class UserService {
    * 获取全部账号（按 id 升序）。
    */
   public static async findAllUsers(context: common.Context): Promise<Array<User>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<User>>('UserService', 'findAllUsers', []);
+    }
     await AuthService.ensureReady(context);
     return await new UserDao().findAll();
   }
@@ -187,6 +206,10 @@ export class UserService {
    */
   public static async setUserEnabled(context: common.Context,
     userId: number, enabled: boolean): Promise<ProfileResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<ProfileResult>('UserService', 'setUserEnabled', [userId, enabled]);
+    }
     const result: ProfileResult = new ProfileResult();
     await AuthService.ensureReady(context);
     const userDao: UserDao = new UserDao();
@@ -236,6 +259,10 @@ export class UserService {
    * 获取当前登录用户完整资料。
    */
   public static async getCurrentProfile(context: common.Context): Promise<User | null> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<User | null>('UserService', 'getCurrentProfile', []);
+    }
     return await AuthService.getCurrentUser(context);
   }
 
@@ -244,6 +271,10 @@ export class UserService {
    */
   public static async updateCurrentProfile(context: common.Context,
     name: string, college: string, className: string): Promise<ProfileResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<ProfileResult>('UserService', 'updateCurrentProfile', [name, college, className]);
+    }
     const result: ProfileResult = new ProfileResult();
     const trimmedName: string = name.trim();
     const trimmedCollege: string = college.trim();
@@ -272,6 +303,10 @@ export class UserService {
    */
   public static async changePassword(context: common.Context,
     oldPassword: string, newPassword: string): Promise<ProfileResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<ProfileResult>('UserService', 'changePassword', [oldPassword, newPassword]);
+    }
     const result: ProfileResult = new ProfileResult();
     if (oldPassword === '') {
       result.message = '请输入旧密码';

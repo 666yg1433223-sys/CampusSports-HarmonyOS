@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -20,6 +22,7 @@ const ADMIN_LOG_TAG: string = 'AdminLogPage';
 @Entry
 @Component
 struct AdminLogPage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State logList: Array<OperationLog> = [];
   @State isLoading: boolean = true;
   @State loadError: boolean = false;
@@ -92,31 +95,10 @@ struct AdminLogPage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('操作日志')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '操作日志',
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -195,54 +177,80 @@ struct AdminLogPage {
   }
 
   build() {
-    Column() {
-      this.header()
-
-      if (this.isCheckingPermission) {
-        LoadingView({ text: '校验权限中…' })
-          .layoutWeight(1)
-      } else if (!this.hasPermission) {
-        EmptyState({
-          message: '无权限访问',
-          description: '操作日志入口仅管理员可用',
-          actionText: '返回',
-          onAction: (): void => {
-            this.goBack();
+    Navigation() {
+      Column() {
+        if (this.isCheckingPermission) {
+          LoadingView({ text: '校验权限中…' })
+            .layoutWeight(1)
+        } else if (!this.hasPermission) {
+          EmptyState({
+            message: '无权限访问',
+            description: '操作日志入口仅管理员可用',
+            actionText: '返回',
+            onAction: (): void => {
+              this.goBack();
+            }
+          })
+            .layoutWeight(1)
+        } else if (this.isLoading) {
+          LoadingView({ text: '加载中…' })
+            .layoutWeight(1)
+        } else if (this.loadError) {
+          EmptyState({
+            message: '加载失败',
+            description: '日志数据读取异常，请重试',
+            actionText: '重试',
+            onAction: (): void => {
+              this.loadLogs();
+            }
+          })
+            .layoutWeight(1)
+        } else if (this.logList.length === 0) {
+          EmptyState({
+            message: '暂无操作日志',
+            description: '执行报名审核、删除公告、比分录入/修改、账号启用/禁用等操作后会记录在这里'
+          })
+            .layoutWeight(1)
+        } else if (this.isWide) {
+          Scroll() {
+            GridRow({
+              columns: 2,
+              gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
+            }) {
+              ForEach(this.logList, (log: OperationLog) => {
+                GridCol({ span: 1 }) {
+                  this.logCard(log)
+                }
+              }, (log: OperationLog) => `${this.listVersion}_${log.id}`)
+            }
+            .width('100%')
+            .padding({
+              left: SpacingConstants.SPACE_PAGE,
+              right: SpacingConstants.SPACE_PAGE,
+              top: SpacingConstants.SPACE_CARD,
+              bottom: SpacingConstants.SPACE_CARD
+            })
           }
-        })
           .layoutWeight(1)
-      } else if (this.isLoading) {
-        LoadingView({ text: '加载中…' })
-          .layoutWeight(1)
-      } else if (this.loadError) {
-        EmptyState({
-          message: '加载失败',
-          description: '日志数据读取异常，请重试',
-          actionText: '重试',
-          onAction: (): void => {
-            this.loadLogs();
-          }
-        })
-          .layoutWeight(1)
-      } else if (this.logList.length === 0) {
-        EmptyState({
-          message: '暂无操作日志',
-          description: '执行报名审核、删除公告、比分录入/修改、账号启用/禁用等操作后会记录在这里'
-        })
-          .layoutWeight(1)
-      } else if (this.isWide) {
-        Scroll() {
-          GridRow({
-            columns: 2,
-            gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
-          }) {
+          .align(Alignment.TopStart)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .alignSelf(ItemAlign.Center)
+          .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+        } else {
+          List({ space: SpacingConstants.SPACE_CARD }) {
             ForEach(this.logList, (log: OperationLog) => {
-              GridCol({ span: 1 }) {
+              ListItem() {
                 this.logCard(log)
               }
             }, (log: OperationLog) => `${this.listVersion}_${log.id}`)
           }
           .width('100%')
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .alignSelf(ItemAlign.Center)
+          .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
           .padding({
             left: SpacingConstants.SPACE_PAGE,
             right: SpacingConstants.SPACE_PAGE,
@@ -250,36 +258,18 @@ struct AdminLogPage {
             bottom: SpacingConstants.SPACE_CARD
           })
         }
-        .layoutWeight(1)
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .alignSelf(ItemAlign.Center)
-        .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
-      } else {
-        List({ space: SpacingConstants.SPACE_CARD }) {
-          ForEach(this.logList, (log: OperationLog) => {
-            ListItem() {
-              this.logCard(log)
-            }
-          }, (log: OperationLog) => `${this.listVersion}_${log.id}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .alignSelf(ItemAlign.Center)
-        .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_PAGE,
-          top: SpacingConstants.SPACE_CARD,
-          bottom: SpacingConstants.SPACE_CARD
-        })
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

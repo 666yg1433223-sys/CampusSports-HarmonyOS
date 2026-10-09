@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { EventTimeSlot } from '../model/EventTimeSlot';
@@ -45,11 +46,19 @@ export interface EventTimeSlotItem {
  */
 export class VenueService {
   public static async getVenues(context: common.Context): Promise<Array<Venue>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Venue>>('VenueService', 'getVenues', []);
+    }
     await VenueService.ensureReady(context);
     return await new VenueDao().findAll();
   }
 
   public static async saveVenue(context: common.Context, venue: Venue): Promise<VenueSaveResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<VenueSaveResult>('VenueService', 'saveVenue', [venue]);
+    }
     await VenueService.ensureReady(context);
     if (venue.name.trim() === '') {
       return { success: false, message: '场地名称不能为空' };
@@ -71,6 +80,10 @@ export class VenueService {
    * 删除场地前检查 event_time_slot 引用；被引用时不删除并返回提示。
    */
   public static async deleteVenue(context: common.Context, venueId: number): Promise<VenueDeleteResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<VenueDeleteResult>('VenueService', 'deleteVenue', [venueId]);
+    }
     await VenueService.ensureReady(context);
     const slotDao: EventTimeSlotDao = new EventTimeSlotDao();
     const referencedCount: number = await slotDao.countByVenueId(venueId);
@@ -92,6 +105,10 @@ export class VenueService {
 
   public static async getEventTimeSlots(context: common.Context,
     eventId: number): Promise<Array<EventTimeSlotItem>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<EventTimeSlotItem>>('VenueService', 'getEventTimeSlots', [eventId]);
+    }
     await VenueService.ensureReady(context);
     const slots: Array<EventTimeSlot> = await new EventTimeSlotDao().findByEventId(eventId);
     const venues: Array<Venue> = await new VenueDao().findAll();
@@ -113,6 +130,10 @@ export class VenueService {
 
   public static async saveEventTimeSlot(context: common.Context,
     slot: EventTimeSlot): Promise<TimeSlotSaveResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<TimeSlotSaveResult>('VenueService', 'saveEventTimeSlot', [slot]);
+    }
     await VenueService.ensureReady(context);
     const validateMessage: string = VenueService.validateTimeSlot(slot);
     if (validateMessage !== '') {
@@ -124,6 +145,10 @@ export class VenueService {
   }
 
   public static async deleteEventTimeSlot(context: common.Context, slotId: number): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('VenueService', 'deleteEventTimeSlot', [slotId]);
+    }
     await VenueService.ensureReady(context);
     const deletedCount: number = await new EventTimeSlotDao().deleteById(slotId);
     Logger.info(VENUE_TAG, `Time slot ${slotId} deleted, affected rows: ${deletedCount}`);
@@ -131,6 +156,10 @@ export class VenueService {
   }
 
   public static async deleteEventTimeSlotsByEvent(context: common.Context, eventId: number): Promise<number> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<number>('VenueService', 'deleteEventTimeSlotsByEvent', [eventId]);
+    }
     await VenueService.ensureReady(context);
     const deletedCount: number = await new EventTimeSlotDao().deleteByEventId(eventId);
     Logger.info(VENUE_TAG, `Time slots of event ${eventId} deleted, affected rows: ${deletedCount}`);

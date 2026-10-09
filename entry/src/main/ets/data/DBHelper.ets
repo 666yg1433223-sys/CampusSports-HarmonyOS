@@ -7,6 +7,7 @@ const DB_TAG: string = 'DBHelper';
 const USER_TABLE_NAME: string = 'user';
 const REGISTRATION_TABLE_NAME: string = 'registration';
 const EVENT_TABLE_NAME: string = 'event';
+const EVENT_ITEM_TABLE_NAME: string = 'event_item';
 const ANNOUNCEMENT_TABLE_NAME: string = 'event_announcement';
 const OPERATION_LOG_TABLE_NAME: string = 'operation_log';
 const SCHEDULE_TABLE_NAME: string = 'schedule';
@@ -28,10 +29,13 @@ const CREATE_TABLE_SQLS: Array<string> = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
+    cover_key TEXT NOT NULL DEFAULT '',
     rule TEXT NOT NULL DEFAULT '',
     gender_group TEXT NOT NULL DEFAULT '',
     scope TEXT NOT NULL DEFAULT 'all',
     scope_value TEXT NOT NULL DEFAULT '',
+    host_school TEXT NOT NULL DEFAULT '',
+    is_inter_school INTEGER NOT NULL DEFAULT 0,
     start_time TEXT NOT NULL DEFAULT '',
     end_time TEXT NOT NULL DEFAULT '',
     register_deadline TEXT NOT NULL DEFAULT '',
@@ -43,6 +47,7 @@ const CREATE_TABLE_SQLS: Array<string> = [
     event_id INTEGER NOT NULL,
     name TEXT NOT NULL,
     type TEXT NOT NULL,
+    format_code TEXT NOT NULL DEFAULT '',
     max_participants INTEGER NOT NULL DEFAULT 0,
     team_size_limit INTEGER NOT NULL DEFAULT 1
   )`,
@@ -207,6 +212,7 @@ export class DBHelper {
       await this.ensureUserColumns();
       await this.ensureRegistrationColumns();
       await this.ensureEventColumns();
+      await this.ensureEventItemColumns();
       await this.ensureAnnouncementColumns();
       await this.ensureScheduleColumns();
       Logger.info(DB_TAG, 'RDB initialized, all tables ready.');
@@ -219,8 +225,29 @@ export class DBHelper {
   }
 
   /**
-   * 旧库升级：老版本 user 表缺少的列通过 ALTER TABLE 补齐，已有数据不丢失。
+   * 旧项目保留自定义形式，只新增字段，不根据名称或名单人数改写赛制。
    */
+  private async ensureEventItemColumns(): Promise<void> {
+    const resultSet: relationalStore.ResultSet =
+      await this.getStore().querySql(`PRAGMA table_info(${EVENT_ITEM_TABLE_NAME})`);
+    let hasFormatCode: boolean = false;
+    try {
+      while (resultSet.goToNextRow()) {
+        if (resultSet.getString(resultSet.getColumnIndex('name')) === 'format_code') {
+          hasFormatCode = true;
+        }
+      }
+    } finally {
+      resultSet.close();
+    }
+    if (!hasFormatCode) {
+      await this.getStore().executeSql(
+        `ALTER TABLE ${EVENT_ITEM_TABLE_NAME} ADD COLUMN format_code TEXT NOT NULL DEFAULT ''`);
+      Logger.info(DB_TAG, 'Migrated event item table: added format_code, existing items remain custom.');
+    }
+  }
+
+  /** 旧库 user 表缺少的列通过 ALTER TABLE 补齐，保留已有用户。 */
   private async ensureUserColumns(): Promise<void> {
     const requiredColumns: Map<string, string> = new Map([
       ['name', 'TEXT NOT NULL DEFAULT \'\''],
@@ -294,10 +321,13 @@ export class DBHelper {
    */
   private async ensureEventColumns(): Promise<void> {
     const requiredColumns: Map<string, string> = new Map([
+      ['cover_key', 'TEXT NOT NULL DEFAULT \'\''],
       ['rule', 'TEXT NOT NULL DEFAULT \'\''],
       ['gender_group', 'TEXT NOT NULL DEFAULT \'\''],
       ['scope', 'TEXT NOT NULL DEFAULT \'all\''],
-      ['scope_value', 'TEXT NOT NULL DEFAULT \'\'']
+      ['scope_value', 'TEXT NOT NULL DEFAULT \'\''],
+      ['host_school', 'TEXT NOT NULL DEFAULT \'\''],
+      ['is_inter_school', 'INTEGER NOT NULL DEFAULT 0']
     ]);
     const existingColumns: Set<string> = new Set();
     const resultSet: relationalStore.ResultSet =
@@ -323,6 +353,15 @@ export class DBHelper {
     if (missingColumns.length === 0) {
       Logger.info(DB_TAG, 'Event table columns are up to date.');
     }
+    // 仅按真实创建者补齐空归属；无法关联的旧记录保留未知，避免落入任意学校。
+    await this.getStore().executeSql(`
+      UPDATE ${EVENT_TABLE_NAME}
+      SET host_school = (
+        SELECT TRIM(school) FROM ${USER_TABLE_NAME} WHERE ${USER_TABLE_NAME}.id = ${EVENT_TABLE_NAME}.created_by)
+      WHERE TRIM(COALESCE(host_school, '')) = ''
+        AND EXISTS (SELECT 1 FROM ${USER_TABLE_NAME}
+          WHERE ${USER_TABLE_NAME}.id = ${EVENT_TABLE_NAME}.created_by
+            AND TRIM(COALESCE(school, '')) != '')`);
   }
 
   /**

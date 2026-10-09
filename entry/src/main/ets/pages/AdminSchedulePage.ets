@@ -1,3 +1,6 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { SurfaceModifier } from '../common/theme/SurfaceModifier';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -23,6 +26,8 @@ import {
   ScheduleService
 } from '../service/ScheduleService';
 import { NotificationService } from '../service/NotificationService';
+import { LiveViewService } from '../service/LiveViewService';
+import { WidgetService } from '../service/WidgetService';
 import { AuthService } from '../service/AuthService';
 import { User } from '../model/User';
 import {
@@ -70,6 +75,9 @@ class ScheduleScoreRow {
 @Entry
 @Component
 struct AdminSchedulePage {
+  private nativeScoreSheetOptions: SheetOptions = AppSurface.sheetOptions(300);
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
+  private toolbarSurface: SurfaceModifier = new SurfaceModifier('toolbar');
   @State events: Array<Event> = [];
   @State selectedEventId: number = 0;
   @State selectedEventName: string = '';
@@ -124,9 +132,20 @@ struct AdminSchedulePage {
       const user = await AuthService.getCurrentUser(context);
       this.currentUserRole = user === null ? '' : user.role;
       this.events = await RegistrationService.getEventsForAdmin(context);
+      if (requestVersion !== this.selectionVersion) {
+        return;
+      }
       if (this.selectedEventId === 0 && this.events.length > 0) {
         this.selectedEventId = this.events[0].id;
-        this.selectedEventName = this.events[0].name;
+      }
+      const selectedEvent: Event | undefined = this.events.find((event: Event): boolean =>
+        event.id === this.selectedEventId);
+      // 系统通知只携带 ID；名称与可访问状态始终从本机赛事记录取得。
+      this.selectedEventName = selectedEvent === undefined ? '' : selectedEvent.name;
+      if (selectedEvent === undefined && this.selectedEventId > 0) {
+        this.selectedEventId = 0;
+        this.resetEventItemState();
+        this.tipMessage = '该赛事已不存在或暂不可访问，请选择其他赛事';
       }
       await this.loadEventData(context, true, requestVersion);
     } catch (err) {
@@ -368,6 +387,7 @@ struct AdminSchedulePage {
   }
 
   private async doGenerate(): Promise<void> {
+    const notificationEpoch: number = NotificationService.getSessionEpoch();
     const eventId: number = this.selectedEventId;
     const eventItemId: number = this.selectedEventItemId;
     const requestVersion: number = this.selectionVersion;
@@ -382,6 +402,10 @@ struct AdminSchedulePage {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const result: ScheduleGenerationResult =
         await ScheduleService.generateAndSaveScheduleByEventItem(context, eventId, eventItemId, teamIds, venues, slots);
+      if (result.success) {
+        LiveViewService.refresh(context);
+        WidgetService.refreshAll(context);
+      }
       if (!this.isCurrentSelection(eventId, eventItemId, requestVersion)) {
         return;
       }
@@ -393,7 +417,7 @@ struct AdminSchedulePage {
         }
         await this.loadSelectedEventItemData(context, eventId, eventItemId, requestVersion);
         NotificationService.publishScheduleGenerated(context, eventId,
-          currentEvent === null ? '' : currentEvent.name, result.savedCount);
+          currentEvent === null ? '' : currentEvent.name, result.savedCount, notificationEpoch);
         this.getUIContext().getPromptAction().showToast({ message: result.message });
       } else if (result.conflicts.length > 0) {
         this.tipMessage = result.message;
@@ -615,16 +639,22 @@ struct AdminSchedulePage {
 
   private async doRecordScore(scoreA: number, scoreB: number, scheduleId: number, eventId: number,
     eventItemId: number, requestVersion: number): Promise<void> {
+    const notificationEpoch: number = NotificationService.getSessionEpoch();
     if (this.isInteractionLocked() ||
       !this.isScoreIdentityCurrent(scheduleId, eventId, eventItemId, requestVersion)) {
       return;
     }
     this.isSavingScore = true;
+    const notificationEventName: string = this.selectedEventName;
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const result: MatchRecordResult =
         await ResultService.recordMatchResult(context, scheduleId, scoreA, scoreB);
       if (result.success) {
+        NotificationService.publishScoreRecorded(context, eventId, scheduleId, notificationEventName,
+          scoreA, scoreB, notificationEpoch);
+        LiveViewService.refresh(context);
+        WidgetService.refreshAll(context);
         if (!this.isCurrentSelection(eventId, eventItemId, requestVersion)) {
           return;
         }
@@ -651,16 +681,22 @@ struct AdminSchedulePage {
 
   private async doUpdateScore(scoreA: number, scoreB: number, scheduleId: number, eventId: number,
     eventItemId: number, requestVersion: number): Promise<void> {
+    const notificationEpoch: number = NotificationService.getSessionEpoch();
     if (this.isInteractionLocked() ||
       !this.isScoreIdentityCurrent(scheduleId, eventId, eventItemId, requestVersion)) {
       return;
     }
     this.isSavingScore = true;
+    const notificationEventName: string = this.selectedEventName;
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const result: MatchRecordResult =
         await ResultService.updateMatchResult(context, scheduleId, scoreA, scoreB);
       if (result.success) {
+        NotificationService.publishScoreRecorded(context, eventId, scheduleId, notificationEventName,
+          scoreA, scoreB, notificationEpoch);
+        LiveViewService.refresh(context);
+        WidgetService.refreshAll(context);
         if (!this.isCurrentSelection(eventId, eventItemId, requestVersion)) {
           return;
         }
@@ -710,104 +746,111 @@ struct AdminSchedulePage {
 
   @Builder
   scoreSheet() {
-    Column({ space: SpacingConstants.SPACE_CARD }) {
-      Text(this.getScoreSheetTitle())
-        .fontSize(FontConstants.FONT_CARD_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
+    Scroll() {
+      Column({ space: SpacingConstants.SPACE_CARD }) {
+        Text(this.getScoreSheetTitle())
+          .fontSize(FontConstants.FONT_CARD_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ColorConstants.TEXT_MAIN)
+          .width('100%')
+
+        Row({ space: SpacingConstants.SPACE_ITEM }) {
+          TextInput({ placeholder: 'A 队得分', text: this.scoreInputA })
+            .type(InputType.Number)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_MAIN)
+            .placeholderColor(ColorConstants.TEXT_WEAK)
+            .caretColor(ColorConstants.PRIMARY)
+            .height(SpacingConstants.HEIGHT_INPUT)
+            .backgroundColor(ColorConstants.BG_PAGE)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_INPUT)
+            .layoutWeight(1)
+            .onChange((value: string) => {
+              this.scoreInputA = value;
+            })
+
+          Text(':')
+            .fontSize(FontConstants.FONT_TITLE)
+            .fontColor(ColorConstants.TEXT_WEAK)
+
+          TextInput({ placeholder: 'B 队得分', text: this.scoreInputB })
+            .type(InputType.Number)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_MAIN)
+            .placeholderColor(ColorConstants.TEXT_WEAK)
+            .caretColor(ColorConstants.PRIMARY)
+            .height(SpacingConstants.HEIGHT_INPUT)
+            .backgroundColor(ColorConstants.BG_PAGE)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_INPUT)
+            .layoutWeight(1)
+            .onChange((value: string) => {
+              this.scoreInputB = value;
+            })
+        }
         .width('100%')
 
-      Row({ space: SpacingConstants.SPACE_ITEM }) {
-        TextInput({ placeholder: 'A 队得分', text: this.scoreInputA })
-          .type(InputType.Number)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_MAIN)
-          .placeholderColor(ColorConstants.TEXT_WEAK)
-          .caretColor(ColorConstants.PRIMARY)
-          .height(SpacingConstants.HEIGHT_INPUT)
-          .backgroundColor(ColorConstants.BG_PAGE)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_INPUT)
-          .layoutWeight(1)
-          .onChange((value: string) => {
-            this.scoreInputA = value;
-          })
+        if (this.scoreError !== '') {
+          Text(this.scoreError)
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.DANGER)
+            .width('100%')
+        }
 
-        Text(':')
-          .fontSize(FontConstants.FONT_TITLE)
-          .fontColor(ColorConstants.TEXT_WEAK)
+        Row({ space: SpacingConstants.SPACE_CARD }) {
+          Button('取消')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .backgroundColor(ColorConstants.BG_PAGE)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_BUTTON)
+            .enabled(!this.isSavingScore && !this.isCheckingDownstream)
+            .onClick(() => {
+              this.closeScoreSheet();
+            })
 
-        TextInput({ placeholder: 'B 队得分', text: this.scoreInputB })
-          .type(InputType.Number)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_MAIN)
-          .placeholderColor(ColorConstants.TEXT_WEAK)
-          .caretColor(ColorConstants.PRIMARY)
-          .height(SpacingConstants.HEIGHT_INPUT)
-          .backgroundColor(ColorConstants.BG_PAGE)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_INPUT)
-          .layoutWeight(1)
-          .onChange((value: string) => {
-            this.scoreInputB = value;
-          })
+          Button(this.isSavingScore ? '保存中…' : '保存')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+            .backgroundColor(this.isSavingScore ? ColorConstants.PRIMARY_DARK : ColorConstants.PRIMARY)
+            .borderRadius(SpacingConstants.RADIUS_BUTTON)
+            .enabled(!this.isSavingScore && !this.isCheckingDownstream && !this.isGenerating)
+            .onClick(() => {
+              this.handleScoreSave();
+            })
+        }
+        .width('100%')
       }
       .width('100%')
-
-      if (this.scoreError !== '') {
-        Text(this.scoreError)
-          .fontSize(FontConstants.FONT_AUX)
-          .fontColor(ColorConstants.DANGER)
-          .width('100%')
-      }
-
-      Row({ space: SpacingConstants.SPACE_CARD }) {
-        Button('取消')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_SUB)
-          .backgroundColor(ColorConstants.BG_PAGE)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_BUTTON)
-          .enabled(!this.isSavingScore && !this.isCheckingDownstream)
-          .onClick(() => {
-            this.closeScoreSheet();
-          })
-
-        Button(this.isSavingScore ? '保存中…' : '保存')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-          .backgroundColor(this.isSavingScore ? ColorConstants.PRIMARY_DARK : ColorConstants.PRIMARY)
-          .borderRadius(SpacingConstants.RADIUS_BUTTON)
-          .enabled(!this.isSavingScore && !this.isCheckingDownstream && !this.isGenerating)
-          .onClick(() => {
-            this.handleScoreSave();
-          })
-      }
-      .width('100%')
+      .padding({
+        left: SpacingConstants.SPACE_PAGE,
+        right: SpacingConstants.SPACE_PAGE,
+        top: SpacingConstants.SPACE_CARD,
+        bottom: SpacingConstants.SPACE_CARD
+      })
+      .constraintSize({ maxWidth: 640 })
+      .alignSelf(ItemAlign.Center)
     }
     .width('100%')
-    .padding({
-      left: SpacingConstants.SPACE_PAGE,
-      right: SpacingConstants.SPACE_PAGE,
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
-    })
-    .constraintSize({ maxWidth: 640 })
-    .alignSelf(ItemAlign.Center)
+    .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   private getTeamName(teamId: number | null): string {
@@ -880,37 +923,11 @@ struct AdminSchedulePage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('赛程管理')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-
-      Text(this.selectedEventName === '' ? '' : `${this.selectedEventName}${this.selectedEventItemName === '' ? '' : ` · ${this.selectedEventItemName}`}`)
-        .fontSize(FontConstants.FONT_AUX)
-        .fontColor(ColorConstants.TEXT_WEAK)
-        .maxLines(2)
-        .padding({ right: SpacingConstants.SPACE_PAGE })
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '赛程管理',
+      subtitle: this.selectedEventName === '' ? '' : `${this.selectedEventName}${this.selectedEventItemName === '' ? '' : ` · ${this.selectedEventItemName}`}`,
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -1040,7 +1057,7 @@ struct AdminSchedulePage {
               this.openScoreSheet(row);
             })
         } else if (row.schedule.teamAId !== null && row.schedule.teamBId !== null && !this.isInteractionLocked()) {
-          this.scoreActionButton('录入比分', ColorConstants.PRIMARY, ColorConstants.BG_CARD, ColorConstants.PRIMARY,
+          this.scoreActionButton('录入比分', ColorConstants.PRIMARY, ColorConstants.TEXT_ON_PRIMARY, ColorConstants.PRIMARY,
             (): void => {
               this.openScoreSheet(row);
             })
@@ -1185,8 +1202,7 @@ struct AdminSchedulePage {
     })
     .constraintSize({ maxWidth: 560 })
     .alignSelf(ItemAlign.Center)
-    .backgroundColor(ColorConstants.GLASS)
-    .backgroundBlurStyle(BlurStyle.Thick)
+    .attributeModifier(this.toolbarSurface)
     .border({
       width: {
         top: SpacingConstants.LINE_WIDTH
@@ -1201,64 +1217,93 @@ struct AdminSchedulePage {
   }
 
   build() {
-    Column() {
-      this.header()
-      this.eventFilterBar()
-      this.eventItemFilterBar()
+    Navigation() {
+      Column() {
+        this.eventFilterBar()
+        this.eventItemFilterBar()
 
-      if (this.isLoading) {
-        LoadingView({ text: '加载中…' })
-          .layoutWeight(1)
-      } else if (this.loadError) {
-        EmptyState({
-          message: '加载失败',
-          description: '赛程数据读取异常，请重试',
-          actionText: '重试',
-          onAction: (): void => {
-            this.loadPageData();
-          }
-        })
-          .layoutWeight(1)
-      } else {
-        Scroll() {
-          Column({ space: SpacingConstants.SPACE_CARD }) {
-            Column() {
-              Row() {
-                Text('赛事准备情况')
-                  .fontSize(FontConstants.FONT_CARD_TITLE)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(ColorConstants.TEXT_MAIN)
-                Blank()
-                Text(this.rosterCount > 0 ? `已审核队伍 ${this.rosterCount} 支` : '暂无已审核队伍')
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(this.rosterCount > 0 ? ColorConstants.SUCCESS : ColorConstants.TEXT_WEAK)
-              }
-              .width('100%')
-
-              Row() {
-                Text('参赛队伍')
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_WEAK)
-                Text(`${this.teamItems.length} 支`)
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_SUB)
-                  .margin({ left: SpacingConstants.SPACE_ITEM })
-                  .layoutWeight(1)
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Top)
-              .margin({ top: SpacingConstants.SPACE_ITEM })
-
-              if (this.teamItems.length > 0) {
+        if (this.isLoading) {
+          LoadingView({ text: '加载中…' })
+            .layoutWeight(1)
+        } else if (this.loadError) {
+          EmptyState({
+            message: '加载失败',
+            description: '赛程数据读取异常，请重试',
+            actionText: '重试',
+            onAction: (): void => {
+              this.loadPageData();
+            }
+          })
+            .layoutWeight(1)
+        } else {
+          Scroll() {
+            Column({ space: SpacingConstants.SPACE_CARD }) {
+              Column() {
                 Row() {
-                  Text('队伍名单')
+                  Text('赛事准备情况')
+                    .fontSize(FontConstants.FONT_CARD_TITLE)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(ColorConstants.TEXT_MAIN)
+                  Blank()
+                  Text(this.rosterCount > 0 ? `已审核队伍 ${this.rosterCount} 支` : '暂无已审核队伍')
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(this.rosterCount > 0 ? ColorConstants.SUCCESS : ColorConstants.TEXT_WEAK)
+                }
+                .width('100%')
+
+                Row() {
+                  Text('参赛队伍')
                     .fontSize(FontConstants.FONT_AUX)
                     .fontColor(ColorConstants.TEXT_WEAK)
-                  Text(this.getTeamNamesText())
+                  Text(`${this.teamItems.length} 支`)
                     .fontSize(FontConstants.FONT_AUX)
                     .fontColor(ColorConstants.TEXT_SUB)
-                    .maxLines(2)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .margin({ left: SpacingConstants.SPACE_ITEM })
+                    .layoutWeight(1)
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Top)
+                .margin({ top: SpacingConstants.SPACE_ITEM })
+
+                if (this.teamItems.length > 0) {
+                  Row() {
+                    Text('队伍名单')
+                      .fontSize(FontConstants.FONT_AUX)
+                      .fontColor(ColorConstants.TEXT_WEAK)
+                    Text(this.getTeamNamesText())
+                      .fontSize(FontConstants.FONT_AUX)
+                      .fontColor(ColorConstants.TEXT_SUB)
+                      .maxLines(2)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .margin({ left: SpacingConstants.SPACE_ITEM })
+                      .layoutWeight(1)
+                  }
+                  .width('100%')
+                  .alignItems(VerticalAlign.Top)
+                  .margin({ top: SpacingConstants.SPACE_ITEM })
+                }
+
+                Row() {
+                  Text('可用时间段')
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(ColorConstants.TEXT_WEAK)
+                  Text(`${this.timeSlots.length} 个`)
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(ColorConstants.TEXT_SUB)
+                    .margin({ left: SpacingConstants.SPACE_ITEM })
+                    .layoutWeight(1)
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Top)
+                .margin({ top: SpacingConstants.SPACE_ITEM })
+
+                Row() {
+                  Text('已生成场次')
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(ColorConstants.TEXT_WEAK)
+                  Text(`${this.schedules.length} 场`)
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(this.schedules.length > 0 ? ColorConstants.SUCCESS : ColorConstants.TEXT_SUB)
                     .margin({ left: SpacingConstants.SPACE_ITEM })
                     .layoutWeight(1)
                 }
@@ -1266,96 +1311,71 @@ struct AdminSchedulePage {
                 .alignItems(VerticalAlign.Top)
                 .margin({ top: SpacingConstants.SPACE_ITEM })
               }
-
-              Row() {
-                Text('可用时间段')
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_WEAK)
-                Text(`${this.timeSlots.length} 个`)
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_SUB)
-                  .margin({ left: SpacingConstants.SPACE_ITEM })
-                  .layoutWeight(1)
-              }
               .width('100%')
-              .alignItems(VerticalAlign.Top)
-              .margin({ top: SpacingConstants.SPACE_ITEM })
+              .padding(SpacingConstants.SPACE_CARD_PADDING)
+              .backgroundColor(ColorConstants.BG_CARD)
+              .borderRadius(SpacingConstants.RADIUS_CARD)
+              .shadow({
+                radius: SpacingConstants.SHADOW_CARD_RADIUS,
+                color: SpacingConstants.SHADOW_CARD_COLOR,
+                offsetX: SpacingConstants.SHADOW_CARD_OFFSET_X,
+                offsetY: SpacingConstants.SHADOW_CARD_OFFSET_Y
+              })
 
-              Row() {
-                Text('已生成场次')
+              if (this.tipMessage !== '') {
+                Text(this.tipMessage)
                   .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_WEAK)
-                Text(`${this.schedules.length} 场`)
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(this.schedules.length > 0 ? ColorConstants.SUCCESS : ColorConstants.TEXT_SUB)
-                  .margin({ left: SpacingConstants.SPACE_ITEM })
-                  .layoutWeight(1)
+                  .fontColor(ColorConstants.DANGER)
+                  .width('100%')
+                  .padding({
+                    left: SpacingConstants.SPACE_CARD_PADDING,
+                    right: SpacingConstants.SPACE_CARD_PADDING
+                  })
+                  .backgroundColor(ColorConstants.BG_CARD)
+                  .borderRadius(SpacingConstants.RADIUS_CARD)
               }
-              .width('100%')
-              .alignItems(VerticalAlign.Top)
-              .margin({ top: SpacingConstants.SPACE_ITEM })
+
+              if (this.schedules.length === 0) {
+                EmptyState({
+                  message: this.getEmptyMessage(),
+                  description: this.getEmptyDescription()
+                })
+                  .width('100%')
+                  .padding({ top: SpacingConstants.SPACE_GROUP, bottom: SpacingConstants.SPACE_GROUP })
+              } else {
+                ForEach(this.getRounds(), (round: number) => {
+                  this.roundSection(round)
+                }, (round: number) => `${this.listVersion}_round_${round}`)
+              }
             }
             .width('100%')
-            .padding(SpacingConstants.SPACE_CARD_PADDING)
-            .backgroundColor(ColorConstants.BG_CARD)
-            .borderRadius(SpacingConstants.RADIUS_CARD)
-            .shadow({
-              radius: SpacingConstants.SHADOW_CARD_RADIUS,
-              color: SpacingConstants.SHADOW_CARD_COLOR,
-              offsetX: SpacingConstants.SHADOW_CARD_OFFSET_X,
-              offsetY: SpacingConstants.SHADOW_CARD_OFFSET_Y
+            .padding({
+              left: SpacingConstants.SPACE_PAGE,
+              right: SpacingConstants.SPACE_PAGE,
+              top: SpacingConstants.SPACE_CARD,
+              bottom: SpacingConstants.SPACE_GROUP
             })
-
-            if (this.tipMessage !== '') {
-              Text(this.tipMessage)
-                .fontSize(FontConstants.FONT_AUX)
-                .fontColor(ColorConstants.DANGER)
-                .width('100%')
-                .padding({
-                  left: SpacingConstants.SPACE_CARD_PADDING,
-                  right: SpacingConstants.SPACE_CARD_PADDING
-                })
-                .backgroundColor(ColorConstants.BG_CARD)
-                .borderRadius(SpacingConstants.RADIUS_CARD)
-            }
-
-            if (this.schedules.length === 0) {
-              EmptyState({
-                message: this.getEmptyMessage(),
-                description: this.getEmptyDescription()
-              })
-                .width('100%')
-                .padding({ top: SpacingConstants.SPACE_GROUP, bottom: SpacingConstants.SPACE_GROUP })
-            } else {
-              ForEach(this.getRounds(), (round: number) => {
-                this.roundSection(round)
-              }, (round: number) => `${this.listVersion}_round_${round}`)
-            }
           }
-          .width('100%')
-          .padding({
-            left: SpacingConstants.SPACE_PAGE,
-            right: SpacingConstants.SPACE_PAGE,
-            top: SpacingConstants.SPACE_CARD,
-            bottom: SpacingConstants.SPACE_GROUP
-          })
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
         }
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
 
-      this.bottomBar()
+        this.bottomBar()
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
+      .bindSheet($$this.showScoreSheet, this.scoreSheet(), this.nativeScoreSheetOptions)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
-    .bindSheet($$this.showScoreSheet, this.scoreSheet(), {
-      height: 300,
-      dragBar: false,
-      showClose: true,
-      backgroundColor: ColorConstants.BG_CARD
-    })
   }
 
   private getEmptyMessage(): string {

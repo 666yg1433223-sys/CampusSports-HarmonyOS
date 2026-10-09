@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { DateTimeUtil } from '../common/utils/DateTimeUtil';
@@ -15,9 +16,12 @@ import { ScheduleDao } from '../data/ScheduleDao';
 import { TeamDao } from '../data/TeamDao';
 import { TeamMemberDao } from '../data/TeamMemberDao';
 import { VenueDao } from '../data/VenueDao';
+import { UserDao } from '../data/UserDao';
 import { User } from '../model/User';
 import { AuthService } from './AuthService';
 import { OperationLogService } from './OperationLogService';
+import { SportFormatPolicy } from '../common/utils/SportFormatPolicy';
+import { Registration } from '../model/Registration';
 
 const EVENT_TAG: string = 'EventService';
 
@@ -26,12 +30,20 @@ const EVENT_TAG: string = 'EventService';
  */
 export class EventService {
   public static async getEventList(context: common.Context): Promise<Array<Event>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Event>>('EventService', 'getEventList', []);
+    }
     await EventService.ensureReady(context);
     await EventService.autoCloseExpiredEvents();
     return await new EventDao().findAll();
   }
 
   public static async getEventDetail(context: common.Context, eventId: number): Promise<Event | null> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Event | null>('EventService', 'getEventDetail', [eventId]);
+    }
     await EventService.ensureReady(context);
     await EventService.autoCloseExpiredEvents();
     return await new EventDao().findById(eventId);
@@ -39,22 +51,42 @@ export class EventService {
 
   /** 查询“进行中”状态的赛事，供学生端进行中 Tab 展示赛程。 */
   public static async getOngoingEvents(context: common.Context): Promise<Array<Event>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Event>>('EventService', 'getOngoingEvents', []);
+    }
     await EventService.ensureReady(context);
     return await new EventDao().findByStatus(Event.STATUS_ONGOING);
   }
 
   public static async getItemsByEvent(context: common.Context, eventId: number): Promise<Array<EventItem>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<EventItem>>('EventService', 'getItemsByEvent', [eventId]);
+    }
     await EventService.ensureReady(context);
     return await new EventItemDao().findByEventId(eventId);
   }
 
   public static async getVenues(context: common.Context): Promise<Array<Venue>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Venue>>('EventService', 'getVenues', []);
+    }
     await EventService.ensureReady(context);
     return await new VenueDao().findAll();
   }
 
   public static async createEvent(context: common.Context, event: Event): Promise<number> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<number>('EventService', 'createEvent', [event]);
+    }
     await EventService.ensureReady(context);
+    if (event.hostSchool.trim() === '') {
+      const creator: User | null = await new UserDao().findById(event.createdBy);
+      event.hostSchool = creator === null ? '' : creator.school.trim();
+    }
     const eventId: number = await new EventDao().insertEvent(event);
     Logger.info(EVENT_TAG, `Event created, id: ${eventId}`);
     return eventId;
@@ -65,6 +97,11 @@ export class EventService {
    */
   public static async createEventWithItems(context: common.Context, event: Event,
     items: Array<EventItem>): Promise<number> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<number>('EventService', 'createEventWithItems', [event, items]);
+    }
+    EventService.validateItemConfigurations(items);
     const eventId: number = await EventService.createEvent(context, event);
     const itemDao: EventItemDao = new EventItemDao();
     for (const item of items) {
@@ -76,11 +113,25 @@ export class EventService {
   }
 
   /**
-   * 更新赛事基本信息（名称、说明、时间、截止时间、状态）。
+   * 更新赛事基本信息。只有封面编辑表单显式传 updateCover 才修改封面。
    */
-  public static async updateEvent(context: common.Context, event: Event): Promise<boolean> {
+  public static async updateEvent(context: common.Context, event: Event,
+    updateCover: boolean = false): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('EventService', 'updateEvent', [event, updateCover]);
+    }
     await EventService.ensureReady(context);
-    const updatedCount: number = await new EventDao().updateEvent(event);
+    // 旧表单仍会构造不含归属的新对象；保留已存储的两个新字段。
+    if (event.hostSchool.trim() === '') {
+      const existing: Event | null = await new EventDao().findById(event.id);
+      if (existing === null) {
+        return false;
+      }
+      event.hostSchool = existing.hostSchool;
+      event.isInterSchool = existing.isInterSchool;
+    }
+    const updatedCount: number = await new EventDao().updateEvent(event, updateCover);
     Logger.info(EVENT_TAG, `Event ${event.id} updated, affected rows: ${updatedCount}`);
     return updatedCount > 0;
   }
@@ -90,11 +141,18 @@ export class EventService {
    */
   public static async saveEventItems(context: common.Context, eventId: number,
     items: Array<EventItem>): Promise<void> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<void>('EventService', 'saveEventItems', [eventId, items]);
+    }
     await EventService.ensureReady(context);
     const itemDao: EventItemDao = new EventItemDao();
     const existingItems: Array<EventItem> = await itemDao.findByEventId(eventId);
+    EventService.validateItemConfigurations(items);
+    await EventService.validateItemChanges(existingItems, items);
     const keptIds: Array<number> = [];
     for (const item of items) {
+      item.eventId = eventId;
       if (item.id > 0) {
         keptIds.push(item.id);
         await itemDao.updateEventItem(item);
@@ -112,7 +170,73 @@ export class EventService {
     Logger.info(EVENT_TAG, `Event ${eventId} items saved, total: ${items.length}.`);
   }
 
+  private static validateItemConfigurations(items: Array<EventItem>): void {
+    if (items.length === 0) {
+      throw new Error('请至少保留一个比赛项目');
+    }
+    const ids: number[] = [];
+    for (const item of items) {
+      if (item.name.trim() === '') {
+        throw new Error('比赛项目名称不能为空');
+      }
+      if (item.id > 0 && ids.includes(item.id)) {
+        throw new Error('同一个比赛项目不能重复保存');
+      }
+      ids.push(item.id);
+      const error: string = SportFormatPolicy.validateConfiguration(item.formatCode, item.type,
+        item.maxParticipants, item.teamSizeLimit);
+      if (error !== '') {
+        throw new Error(`${item.name}：${error}`);
+      }
+    }
+  }
+
+  /** 人数调整不能挤掉已有报名；已有名单或赛程的项目不再切换比赛形式。 */
+  private static async validateItemChanges(existingItems: EventItem[], items: EventItem[]): Promise<void> {
+    for (const item of items) {
+      if (item.id > 0 && !existingItems.some((existing: EventItem): boolean => existing.id === item.id)) {
+        throw new Error('项目不属于当前赛事，请重新打开编辑页');
+      }
+    }
+    for (const existing of existingItems) {
+      const item: EventItem | undefined = items.find((candidate: EventItem): boolean => candidate.id === existing.id);
+      const registrations = await new RegistrationDao().findByEventItem(existing.id);
+      const schedules = await new ScheduleDao().findByEventItemId(existing.id);
+      if (registrations.length > 0 || schedules.length > 0) {
+        if (item === undefined || item.type !== existing.type || item.formatCode !== existing.formatCode) {
+          throw new Error(`${existing.name} 已有报名或赛程，请保留原比赛形式`);
+        }
+      }
+      if (item === undefined) {
+        continue;
+      }
+      if (item.type === EventItem.TYPE_TEAM) {
+        const teams = await new TeamDao().findByEventItemId(item.id);
+        const activeTeamCount: number = await new TeamDao().countEffectiveByEventItemId(item.id);
+        if (item.maxParticipants < activeTeamCount) {
+          throw new Error(`${item.name} 的名额不能少于已报名的 ${activeTeamCount} 组`);
+        }
+        for (const team of teams) {
+          const memberCount: number = await new TeamMemberDao().countEffectiveByTeamId(team.id);
+          if (item.teamSizeLimit < memberCount) {
+            throw new Error(`${item.name} 的名单上限不能少于已有成员人数`);
+          }
+        }
+      } else {
+        const effectiveCount: number = registrations.filter((registration: Registration): boolean =>
+          registration.status === Registration.STATUS_PENDING || registration.status === Registration.STATUS_APPROVED).length;
+        if (item.maxParticipants < effectiveCount) {
+          throw new Error(`${item.name} 的名额不能少于已报名的 ${effectiveCount} 人`);
+        }
+      }
+    }
+  }
+
   public static async updateEventStatus(context: common.Context, eventId: number, status: string): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('EventService', 'updateEventStatus', [eventId, status]);
+    }
     await EventService.ensureReady(context);
     const eventDao: EventDao = new EventDao();
     const event: Event | null = await eventDao.findById(eventId);
@@ -130,6 +254,10 @@ export class EventService {
    * 成功后写入操作日志。当前页面暂无删除赛事入口，该方法供后续功能复用。
    */
   public static async deleteEvent(context: common.Context, eventId: number): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('EventService', 'deleteEvent', [eventId]);
+    }
     await EventService.ensureReady(context);
     const eventDao: EventDao = new EventDao();
     const event = await eventDao.findById(eventId);

@@ -1,3 +1,4 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { DateTimeUtil } from '../common/utils/DateTimeUtil';
@@ -53,6 +54,8 @@ export class RankingMatchView {
 export class EventRanking {
   public eventId: number = 0;
   public eventName: string = '';
+  public hostSchool: string = '';
+  public isInterSchool: boolean = false;
   public eventItemId: number = 0;
   public eventItemName: string = '';
   public champion: TeamResultEntry | null = null;
@@ -67,6 +70,10 @@ export class EventRanking {
  */
 export class ResultService {
   public static async getResultBySchedule(context: common.Context, scheduleId: number): Promise<MatchResult | null> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<MatchResult | null>('ResultService', 'getResultBySchedule', [scheduleId]);
+    }
     await ResultService.ensureReady(context);
     return await new MatchResultDao().findByScheduleId(scheduleId);
   }
@@ -80,6 +87,10 @@ export class ResultService {
    */
   public static async recordMatchResult(context: common.Context, scheduleId: number,
     scoreA: number, scoreB: number): Promise<MatchRecordResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<MatchRecordResult>('ResultService', 'recordMatchResult', [scheduleId, scoreA, scoreB]);
+    }
     const result: MatchRecordResult = new MatchRecordResult();
     await ResultService.ensureReady(context);
 
@@ -153,6 +164,10 @@ export class ResultService {
    */
   public static async updateMatchResult(context: common.Context, scheduleId: number,
     scoreA: number, scoreB: number): Promise<MatchRecordResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<MatchRecordResult>('ResultService', 'updateMatchResult', [scheduleId, scoreA, scoreB]);
+    }
     const result: MatchRecordResult = new MatchRecordResult();
     await ResultService.ensureReady(context);
 
@@ -207,6 +222,10 @@ export class ResultService {
    * 查询某赛事全部已录入结果（供推进与统计使用）。
    */
   public static async getMatchResultsByEvent(context: common.Context, eventId: number): Promise<Array<MatchResult>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<MatchResult>>('ResultService', 'getMatchResultsByEvent', [eventId]);
+    }
     await ResultService.ensureReady(context);
     const results: Array<MatchResult> = [];
     const schedules: Array<Schedule> = await ScheduleService.getScheduleByEvent(context, eventId);
@@ -222,6 +241,10 @@ export class ResultService {
   /** 查询一个项目的全部已录入比分。 */
   public static async getMatchResultsByEventItem(context: common.Context,
     eventItemId: number): Promise<Array<MatchResult>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<MatchResult>>('ResultService', 'getMatchResultsByEventItem', [eventItemId]);
+    }
     await ResultService.ensureReady(context);
     return await ResultService.collectResults(context,
       await ScheduleService.getScheduleByEventItem(context, eventItemId));
@@ -230,6 +253,10 @@ export class ResultService {
   /** 判断某场比赛之后的轮次是否已有比分（修改确认弹窗用）。 */
   public static async hasRecordedDownstreamResults(context: common.Context, eventId: number,
     round: number): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('ResultService', 'hasRecordedDownstreamResults', [eventId, round]);
+    }
     await ResultService.ensureReady(context);
     const schedules: Array<Schedule> = await ScheduleService.getScheduleByEvent(context, eventId);
     for (const schedule of schedules) {
@@ -247,6 +274,10 @@ export class ResultService {
   /** 仅检查当前项目后续轮次的比分，不能受同赛事其他项目影响。 */
   public static async hasRecordedDownstreamResultsByEventItem(context: common.Context, eventItemId: number,
     round: number): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('ResultService', 'hasRecordedDownstreamResultsByEventItem', [eventItemId, round]);
+    }
     await ResultService.ensureReady(context);
     const schedules: Array<Schedule> = await ScheduleService.getScheduleByEventItem(context, eventItemId);
     for (const schedule of schedules) {
@@ -262,6 +293,10 @@ export class ResultService {
    * 只删 match_result，不影响 schedule。
    */
   public static async deleteResultsByEvent(context: common.Context, eventId: number): Promise<number> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<number>('ResultService', 'deleteResultsByEvent', [eventId]);
+    }
     await ResultService.ensureReady(context);
     const dao: MatchResultDao = new MatchResultDao();
     let deletedCount: number = 0;
@@ -281,6 +316,10 @@ export class ResultService {
 
   /** 仅删除一个项目的比分，保留同赛事其他项目的结果。 */
   public static async deleteResultsByEventItem(context: common.Context, eventItemId: number): Promise<number> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<number>('ResultService', 'deleteResultsByEventItem', [eventItemId]);
+    }
     await ResultService.ensureReady(context);
     return await ResultService.deleteResultsForSchedules(
       await ScheduleService.getScheduleByEventItem(context, eventItemId), `event item ${eventItemId}`);
@@ -288,6 +327,10 @@ export class ResultService {
 
   /** 查询单个已结束赛事的排名与全部赛果；赛事不存在或未结束时返回 null。 */
   public static async getEventRanking(context: common.Context, eventId: number): Promise<EventRanking | null> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<EventRanking | null>('ResultService', 'getEventRanking', [eventId]);
+    }
     await ResultService.ensureReady(context);
     const event: Event | null = await EventService.getEventDetail(context, eventId);
     if (event === null || event.status !== Event.STATUS_FINISHED) {
@@ -312,6 +355,10 @@ export class ResultService {
   /** 查询一个已完成团体项目的冠军、亚军、并列季军和比赛列表。 */
   public static async getEventItemRanking(context: common.Context, eventId: number,
     eventItemId: number): Promise<EventRanking | null> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<EventRanking | null>('ResultService', 'getEventItemRanking', [eventId, eventItemId]);
+    }
     await ResultService.ensureReady(context);
     const event: Event | null = await new EventDao().findById(eventId);
     const item: EventItem | null = await new EventItemDao().findById(eventItemId);
@@ -327,6 +374,8 @@ export class ResultService {
     const ranking: EventRanking = new EventRanking();
     ranking.eventId = eventId;
     ranking.eventName = event.name;
+    ranking.hostSchool = event.hostSchool;
+    ranking.isInterSchool = event.isInterSchool;
     ranking.eventItemId = eventItemId;
     ranking.eventItemName = item.name;
     for (const schedule of schedules) {
@@ -378,6 +427,10 @@ export class ResultService {
 
   /** 查询当前页面兼容的赛事级排名：一个赛事最多一条，多团体项目安全跳过。 */
   public static async getFinishedEventRankings(context: common.Context): Promise<Array<EventRanking>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<EventRanking>>('ResultService', 'getFinishedEventRankings', []);
+    }
     await ResultService.ensureReady(context);
     const events: Array<Event> = await EventService.getEventList(context);
     const rankings: Array<EventRanking> = [];
@@ -395,6 +448,10 @@ export class ResultService {
 
   /** 查询全部已完成团体项目的排名，供 S2-01C 项目级页面接入。 */
   public static async getFinishedEventItemRankings(context: common.Context): Promise<Array<EventRanking>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<EventRanking>>('ResultService', 'getFinishedEventItemRankings', []);
+    }
     await ResultService.ensureReady(context);
     const events: Array<Event> = await EventService.getEventList(context);
     const rankings: Array<EventRanking> = [];

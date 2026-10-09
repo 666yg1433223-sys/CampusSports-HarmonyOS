@@ -1,0 +1,43 @@
+/** 个人中心专用排版；通用字号与间距继续使用 FontConstants / SpacingConstants。 */
+export class MinePageTheme {
+  static readonly FONT_PAGE: number = 26;
+  static readonly FONT_USER: number = 21;
+  static readonly FONT_AVATAR: number = 23;
+  static readonly FONT_SECTION_TITLE: number = 19;
+  static readonly FONT_ROW: number = 15;
+  static readonly FONT_SECONDARY: number = 12;
+  static readonly AVATAR_SIZE: number = 52;
+  static readonly AVATAR_RADIUS: number = 26;
+  static readonly SETTINGS_SIZE: number = 44;
+  static readonly SPORT_ICON_SIZE: number = 25;
+  static readonly SPORT_FRAME_WIDTH: number = 38;
+  static readonly SPORT_FRAME_HEIGHT: number = 42;
+  static readonly DETAIL_BUTTON_HEIGHT: number = 36;
+  static readonly FILTER_PADDING_VERTICAL: number = 10;
+  static readonly FILTER_PADDING_HORIZONTAL: number = 4;
+  static readonly SECTION_ACTION_HEIGHT: number = 40;
+  static readonly ROLE_RADIUS: number = 6;
+  static readonly HINT_RADIUS: number = 18;
+  static readonly HINT_LINE_HEIGHT: number = 19;
+  static readonly REASON_LINE_HEIGHT: number = 18;
+  static readonly SPACE_FILTER_INSET: number = 3;
+  static readonly SPACE_TOP: number = 4;
+  static readonly SPACE_LABEL: number = 5;
+  static readonly SPACE_HINT: number = 6;
+  static readonly SPACE_TAG: number = 7;
+  static readonly SPACE_SECTION: number = 10;
+  static readonly SPACE_PROFILE: number = 14;
+  static readonly SPACE_ROW: number = 15;
+  static readonly SPACE_GROUP: number = 18;
+  static readonly SPACE_BOTTOM: number = 20;
+  static readonly MENU_INDENT: number = 32;
+  static readonly FOLLOW_INDENT: number = 37;
+  static readonly RECORD_INDENT: number = 50;
+  static readonly CONTENT_MAX_WIDTH: number = 960;
+  static readonly WIDE_CONTENT_MIN: number = 680;
+  static readonly WIDE_PROFILE_AVATAR: number = 44;
+  static readonly WIDE_PROFILE_RADIUS: number = 22;
+  static readonly WIDE_PROFILE_NAME: number = 20;
+  static readonly WIDE_TOOL_HEIGHT: number = 88;
+  static readonly WIDE_TOOL_GAP: number = 10;
+}

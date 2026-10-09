@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { DBHelper } from '../data/DBHelper';
+import { RemoteGateway } from '../data/RemoteGateway';
 import { EventItemDao } from '../data/EventItemDao';
 import { RegistrationDao } from '../data/RegistrationDao';
 import { SeedData } from '../data/SeedData';
@@ -67,6 +68,11 @@ export class TestDataFactory {
    */
   public static async resetData(context: common.Context): Promise<TestDataResult> {
     const result: TestDataResult = new TestDataResult();
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      result.message = '测试造数仅支持本机数据，请先切换到“本机演示”';
+      return result;
+    }
     try {
       await TestDataFactory.ensureReady(context);
       await new TestDataDao().resetBusinessData();
@@ -87,6 +93,11 @@ export class TestDataFactory {
    */
   public static async buildFullFlow(context: common.Context, teamCount: number): Promise<TestDataResult> {
     const result: TestDataResult = new TestDataResult();
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      result.message = '测试造数仅支持本机数据，请先切换到“本机演示”';
+      return result;
+    }
     try {
       await TestDataFactory.ensureReady(context);
       await new TestDataDao().resetBusinessData();
@@ -117,6 +128,11 @@ export class TestDataFactory {
    */
   public static async simulateComplete(context: common.Context): Promise<TestDataResult> {
     const result: TestDataResult = new TestDataResult();
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      result.message = '测试造数仅支持本机数据，请先切换到“本机演示”';
+      return result;
+    }
     try {
       await TestDataFactory.ensureReady(context);
       const latest: Event | null = await TestDataFactory.getLatestEvent(context);
@@ -167,6 +183,11 @@ export class TestDataFactory {
    */
   public static async buildDemoData(context: common.Context): Promise<TestDataResult> {
     const result: TestDataResult = new TestDataResult();
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      result.message = '测试造数仅支持本机数据，请先切换到“本机演示”';
+      return result;
+    }
     try {
       await TestDataFactory.ensureReady(context);
       await new TestDataDao().resetBusinessData();
@@ -470,6 +491,9 @@ export class TestDataFactory {
   }
 
   private static async ensureReady(context: common.Context): Promise<void> {
-    await DBHelper.getInstance().init(context);
+    await RemoteGateway.initialize(context);
+    if (!RemoteGateway.isEnabled()) {
+      await DBHelper.getInstance().init(context);
+    }
   }
 }

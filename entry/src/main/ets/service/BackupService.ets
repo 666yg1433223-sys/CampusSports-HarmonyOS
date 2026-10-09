@@ -2,6 +2,10 @@ import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { Logger } from '../common/utils/Logger';
 import { DBHelper } from '../data/DBHelper';
+import { RemoteGateway } from '../data/RemoteGateway';
+import { EntryRouteService } from './EntryRouteService';
+import { NotificationService } from './NotificationService';
+import { LiveViewService } from './LiveViewService';
 
 const BACKUP_TAG: string = 'BackupService';
 const BACKUP_DIR_REL: string = 'documents/backups';
@@ -31,6 +35,11 @@ export class BackupResult {
 export class BackupService {
   public static async backup(context: common.Context): Promise<BackupResult> {
     const result: BackupResult = new BackupResult();
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      result.message = '此功能备份本机演示数据，请先切换到“本机演示”';
+      return result;
+    }
     try {
       await DBHelper.getInstance().init(context);
       const backupDir: string = BackupService.getBackupDir(context);
@@ -60,6 +69,10 @@ export class BackupService {
    */
   public static async listBackups(context: common.Context): Promise<Array<BackupFileInfo>> {
     const result: Array<BackupFileInfo> = [];
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return result;
+    }
     try {
       const backupDir: string = BackupService.getBackupDir(context);
       await BackupService.ensureDir(backupDir);
@@ -91,6 +104,12 @@ export class BackupService {
    */
   public static async restore(context: common.Context, fileName: string): Promise<BackupResult> {
     const result: BackupResult = new BackupResult();
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      result.message = '此功能恢复本机演示数据，请先切换到“本机演示”';
+      return result;
+    }
+    let notificationEpoch: number = -1;
     try {
       const backupPath: string = `${BackupService.getBackupDir(context)}/${fileName}`;
       if (!(await fs.access(backupPath))) {
@@ -99,6 +118,14 @@ export class BackupService {
       }
       await DBHelper.getInstance().init(context);
       const dbPath: string = DBHelper.getInstance().getDatabaseFilePath(context);
+      const clearingNotifications: Promise<boolean> = NotificationService.beginDataRestore();
+      notificationEpoch = NotificationService.getSessionEpoch();
+      if (!await clearingNotifications) {
+        result.message = '未能清理旧通知，尚未恢复数据，请稍后重试';
+        return result;
+      }
+      EntryRouteService.clearForLogout();
+      await LiveViewService.stop(context);
       await DBHelper.getInstance().closeStore();
       try {
         await BackupService.removeIfExists(`${dbPath}-wal`);
@@ -116,6 +143,11 @@ export class BackupService {
     } catch (err) {
       Logger.error(BACKUP_TAG, `Restore failed: ${JSON.stringify(err)}`);
       result.message = '恢复失败，请稍后重试';
+    } finally {
+      if (notificationEpoch >= 0) {
+        EntryRouteService.clearForLogout();
+        await NotificationService.endDataRestore(context, notificationEpoch);
+      }
     }
     return result;
   }

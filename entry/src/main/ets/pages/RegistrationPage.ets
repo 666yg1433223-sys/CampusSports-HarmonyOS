@@ -4,6 +4,7 @@ import { LoadingView } from '../common/components/LoadingView';
 import { ColorConstants } from '../common/theme/ColorConstants';
 import { FontConstants } from '../common/theme/FontConstants';
 import { SpacingConstants } from '../common/theme/SpacingConstants';
+import { SoftPressModifier } from '../common/theme/SoftPressModifier';
 import { Logger } from '../common/utils/Logger';
 import { BreakpointSystem } from '../common/utils/BreakpointSystem';
 import { RegistrationDisplayUtil } from '../common/utils/RegistrationDisplayUtil';
@@ -25,6 +26,7 @@ interface RegistrationFilterOption {
  */
 @Component
 export struct RegistrationPage {
+  @Prop bottomContentInset: number = 0;
   /** 首页容器每次页面显示/Tab 切换时 +1，用于刷新报名列表 */
   @Prop @Watch('onRefreshVersionChange') refreshVersion: number = 0;
   @State registrations: Array<MyRegistrationItem> = [];
@@ -34,6 +36,7 @@ export struct RegistrationPage {
   @State listVersion: number = 0;
   @State isWide: boolean = false;
   private breakpointSystem: BreakpointSystem = new BreakpointSystem();
+  private softPress: SoftPressModifier = new SoftPressModifier();
 
   private readonly filterOptions: Array<RegistrationFilterOption> = [
     { label: '全部', value: '' },
@@ -90,19 +93,16 @@ export struct RegistrationPage {
     Scroll() {
       Row({ space: SpacingConstants.SPACE_ITEM }) {
         ForEach(this.filterOptions, (option: RegistrationFilterOption) => {
-          Text(option.label)
+          Button(option.label, { type: ButtonType.Capsule })
             .fontSize(FontConstants.FONT_AUX)
             .fontColor(this.selectedStatus === option.value ? ColorConstants.PRIMARY : ColorConstants.TEXT_SUB)
-            .height(SpacingConstants.HEIGHT_FILTER)
+            .fontWeight(this.selectedStatus === option.value ? FontWeight.Medium : FontWeight.Regular)
+            .backgroundColor(this.selectedStatus === option.value ? ColorConstants.BG_CARD : Color.Transparent)
+            .attributeModifier(this.softPress)
+            .height(SpacingConstants.HEIGHT_FILTER + SpacingConstants.SPACE_ITEM)
             .padding({
               left: SpacingConstants.SPACE_CARD,
               right: SpacingConstants.SPACE_CARD
-            })
-            .border({
-              width: {
-                bottom: this.selectedStatus === option.value ? 2 : 0
-              },
-              color: this.selectedStatus === option.value ? ColorConstants.PRIMARY : Color.Transparent
             })
             .onClick(() => {
               this.selectedStatus = option.value;
@@ -128,7 +128,7 @@ export struct RegistrationPage {
           .fontSize(FontConstants.FONT_CARD_TITLE)
           .fontWeight(FontWeight.Medium)
           .fontColor(ColorConstants.TEXT_MAIN)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
 
@@ -142,6 +142,7 @@ export struct RegistrationPage {
           })
           .backgroundColor(ColorConstants.BG_PAGE)
           .borderRadius(SpacingConstants.RADIUS_BUTTON)
+          .margin({ left: SpacingConstants.SPACE_ITEM })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
@@ -153,7 +154,7 @@ export struct RegistrationPage {
         Text(item.eventName === '' ? '未知赛事' : item.eventName)
           .fontSize(FontConstants.FONT_AUX)
           .fontColor(ColorConstants.TEXT_SUB)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .margin({ left: SpacingConstants.SPACE_ITEM })
           .layoutWeight(1)
@@ -169,7 +170,7 @@ export struct RegistrationPage {
           Text(item.teamName)
             .fontSize(FontConstants.FONT_AUX)
             .fontColor(ColorConstants.TEXT_SUB)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .margin({ left: SpacingConstants.SPACE_ITEM })
             .layoutWeight(1)
@@ -210,41 +211,19 @@ export struct RegistrationPage {
     .padding(SpacingConstants.SPACE_CARD_PADDING)
     .backgroundColor(ColorConstants.BG_CARD)
     .borderRadius(SpacingConstants.RADIUS_CARD)
-    .shadow({
-      radius: SpacingConstants.SHADOW_CARD_RADIUS,
-      color: SpacingConstants.SHADOW_CARD_COLOR,
-      offsetX: SpacingConstants.SHADOW_CARD_OFFSET_X,
-      offsetY: SpacingConstants.SHADOW_CARD_OFFSET_Y
-    })
   }
 
   @Builder
   emptyRegistrationState(message: string, description: string) {
-    Column({ space: SpacingConstants.SPACE_ITEM }) {
-      Image($r('app.media.nav_my_events'))
-        .width(40)
-        .height(40)
-        .opacity(0.72)
-
-      Text(message)
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-
-      Text(description)
-        .fontSize(FontConstants.FONT_AUX)
-        .fontColor(ColorConstants.TEXT_WEAK)
-        .textAlign(TextAlign.Center)
-  }
-  .width('100%')
-  .padding({ top: SpacingConstants.SPACE_GROUP, bottom: SpacingConstants.SPACE_GROUP })
-  .layoutWeight(1)
+    EmptyState({ message: message, description: description })
+      .layoutWeight(1)
   }
 
   build() {
     Column() {
       Row() {
         Text('我的赛事')
-          .fontSize(FontConstants.FONT_TITLE_LARGE)
+          .fontSize(FontConstants.FONT_PAGE_LARGE)
           .fontWeight(FontWeight.Bold)
           .fontColor(ColorConstants.TEXT_MAIN)
       }
@@ -312,6 +291,8 @@ export struct RegistrationPage {
         .width('100%')
         .layoutWeight(1)
         .scrollBar(BarState.Off)
+        .contentEndOffset(this.bottomContentInset)
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
         .edgeEffect(EdgeEffect.Spring)
         .alignSelf(ItemAlign.Center)
         .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
@@ -324,6 +305,7 @@ export struct RegistrationPage {
     }
     .width('100%')
     .height('100%')
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

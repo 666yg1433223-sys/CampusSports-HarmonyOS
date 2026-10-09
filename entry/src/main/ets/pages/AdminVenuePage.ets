@@ -1,3 +1,6 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { SurfaceModifier } from '../common/theme/SurfaceModifier';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -19,6 +22,8 @@ const VIEW_MODE_FORM: string = 'form';
 @Entry
 @Component
 struct AdminVenuePage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
+  private toolbarSurface: SurfaceModifier = new SurfaceModifier('toolbar');
   @State viewMode: string = VIEW_MODE_LIST;
   @State venueList: Array<Venue> = [];
   @State isLoading: boolean = true;
@@ -160,45 +165,13 @@ struct AdminVenuePage {
 
   @Builder
   header() {
-    Row() {
-      Text(this.viewMode === VIEW_MODE_LIST ? '返回' : '取消')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBackOrCancel();
-        })
-
-      Text(this.getTitleText())
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-
-      if (this.viewMode === VIEW_MODE_LIST) {
-        Text('新建')
-          .fontSize(FontConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.PRIMARY)
-          .padding({
-            left: SpacingConstants.SPACE_ITEM,
-            right: SpacingConstants.SPACE_PAGE
-          })
-          .onClick(() => {
-            this.startCreate();
-          })
-      }
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: this.getTitleText(),
+      cancel: this.viewMode !== VIEW_MODE_LIST,
+      actionLabel: this.viewMode === VIEW_MODE_LIST ? '新建' : '',
+      onBack: (): void => { this.goBackOrCancel(); },
+      onAction: (): void => { this.startCreate(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -392,6 +365,7 @@ struct AdminVenuePage {
         }
       }
       .width('100%')
+      .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
       .padding({
         left: SpacingConstants.SPACE_PAGE,
         right: SpacingConstants.SPACE_PAGE,
@@ -400,6 +374,8 @@ struct AdminVenuePage {
       })
     }
     .layoutWeight(1)
+    .width('100%')
+    .align(Alignment.Top)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
   }
@@ -427,8 +403,8 @@ struct AdminVenuePage {
       top: SpacingConstants.SPACE_CARD,
       bottom: SpacingConstants.SPACE_CARD
     })
-    .backgroundColor(ColorConstants.GLASS)
-    .backgroundBlurStyle(BlurStyle.Thick)
+    .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+    .attributeModifier(this.toolbarSurface)
     .border({
       width: {
         top: SpacingConstants.LINE_WIDTH
@@ -438,18 +414,26 @@ struct AdminVenuePage {
   }
 
   build() {
-    Column() {
-      this.header()
-
-      if (this.viewMode === VIEW_MODE_FORM) {
-        this.formContent()
-        this.formBottomBar()
-      } else {
-        this.venueListContent()
+    Navigation() {
+      Column() {
+        if (this.viewMode === VIEW_MODE_FORM) {
+          this.formContent()
+          this.formBottomBar()
+        } else {
+          this.venueListContent()
+        }
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

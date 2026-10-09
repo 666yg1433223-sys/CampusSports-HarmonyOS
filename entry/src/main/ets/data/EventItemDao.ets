@@ -3,7 +3,7 @@ import { EventItem } from '../model/EventItem';
 import { DBHelper } from './DBHelper';
 
 const TABLE_NAME: string = 'event_item';
-const COLUMNS: Array<string> = ['id', 'event_id', 'name', 'type', 'max_participants', 'team_size_limit'];
+const COLUMNS: Array<string> = ['id', 'event_id', 'name', 'type', 'format_code', 'max_participants', 'team_size_limit'];
 
 /**
  * 赛事项目表数据访问对象。
@@ -15,6 +15,7 @@ export class EventItemDao {
       event_id: item.eventId,
       name: item.name,
       type: item.type,
+      format_code: item.formatCode,
       max_participants: item.maxParticipants,
       team_size_limit: item.teamSizeLimit
     };
@@ -27,6 +28,7 @@ export class EventItemDao {
       event_id: item.eventId,
       name: item.name,
       type: item.type,
+      format_code: item.formatCode,
       max_participants: item.maxParticipants,
       team_size_limit: item.teamSizeLimit
     };
@@ -85,6 +87,7 @@ export class EventItemDao {
     item.eventId = resultSet.getLong(resultSet.getColumnIndex('event_id'));
     item.name = resultSet.getString(resultSet.getColumnIndex('name'));
     item.type = resultSet.getString(resultSet.getColumnIndex('type'));
+    item.formatCode = resultSet.getString(resultSet.getColumnIndex('format_code'));
     item.maxParticipants = resultSet.getLong(resultSet.getColumnIndex('max_participants'));
     item.teamSizeLimit = resultSet.getLong(resultSet.getColumnIndex('team_size_limit'));
     return item;

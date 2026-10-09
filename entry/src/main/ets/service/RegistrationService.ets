@@ -1,6 +1,8 @@
+import { RemoteGateway } from '../data/RemoteGateway';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/utils/Logger';
 import { DateTimeUtil } from '../common/utils/DateTimeUtil';
+import { RegistrationEligibility } from '../common/utils/RegistrationEligibility';
 import { Event } from '../model/Event';
 import { EventItem } from '../model/EventItem';
 import { Registration } from '../model/Registration';
@@ -22,8 +24,6 @@ import { AuthService } from './AuthService';
 import { OperationLogService } from './OperationLogService';
 
 const REG_TAG: string = 'RegistrationService';
-/** 赛事主办学校（报名资格“仅本校”时按此校验学生 school 字段） */
-const HOST_SCHOOL: string = '南宁学院';
 
 /**
  * 报名操作结果。
@@ -41,7 +41,9 @@ export class RegistrationResult {
 export class MyRegistrationItem {
   public registrationId: number = 0;
   public eventItemId: number = 0;
+  public eventId: number = 0;
   public itemName: string = '';
+  public projectType: string = '';
   public eventName: string = '';
   public teamName: string = '';
   public status: string = Registration.STATUS_PENDING;
@@ -115,6 +117,7 @@ export class ItemRegisterState {
   public registered: boolean = false;
   public full: boolean = false;
   public buttonText: string = '立即报名';
+  public reason: string = '';
 }
 
 /**
@@ -145,6 +148,10 @@ export class RegistrationService {
     eventItemId: number,
     userId: number
   ): Promise<RegistrationResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<RegistrationResult>('RegistrationService', 'registerIndividual', [eventItemId, userId]);
+    }
     const result: RegistrationResult = new RegistrationResult();
     await RegistrationService.ensureReady(context);
 
@@ -205,6 +212,10 @@ export class RegistrationService {
     captainId: number,
     teamName: string
   ): Promise<RegistrationResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<RegistrationResult>('RegistrationService', 'createTeam', [eventItemId, captainId, teamName]);
+    }
     const result: RegistrationResult = new RegistrationResult();
     await RegistrationService.ensureReady(context);
     const trimmedName: string = teamName.trim();
@@ -287,6 +298,10 @@ export class RegistrationService {
     teamId: number,
     userId: number
   ): Promise<RegistrationResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<RegistrationResult>('RegistrationService', 'joinTeam', [teamId, userId]);
+    }
     const result: RegistrationResult = new RegistrationResult();
     await RegistrationService.ensureReady(context);
 
@@ -369,6 +384,10 @@ export class RegistrationService {
     approved: boolean,
     rejectReason: string = ''
   ): Promise<boolean> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<boolean>('RegistrationService', 'auditRegistration', [registrationId, approved, rejectReason]);
+    }
     await RegistrationService.ensureReady(context);
     const dao: RegistrationDao = new RegistrationDao();
     const registration: Registration | null = await dao.findById(registrationId);
@@ -395,6 +414,10 @@ export class RegistrationService {
 
   public static async getAuditRestrictionMessage(context: common.Context,
     registrationId: number): Promise<string> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<string>('RegistrationService', 'getAuditRestrictionMessage', [registrationId]);
+    }
     await RegistrationService.ensureReady(context);
     const registration: Registration | null = await new RegistrationDao().findById(registrationId);
     if (registration === null) {
@@ -413,6 +436,10 @@ export class RegistrationService {
    */
   public static async batchAuditRegistrations(context: common.Context,
     registrationIds: Array<number>, approved: boolean): Promise<BatchAuditResult> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<BatchAuditResult>('RegistrationService', 'batchAuditRegistrations', [registrationIds, approved]);
+    }
     await RegistrationService.ensureReady(context);
     const result: BatchAuditResult = new BatchAuditResult();
     const dao: RegistrationDao = new RegistrationDao();
@@ -457,6 +484,10 @@ export class RegistrationService {
    * 管理员审核页赛事选项：返回全部赛事（含无报名记录的赛事）。
    */
   public static async getEventsForAdmin(context: common.Context): Promise<Array<Event>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Event>>('RegistrationService', 'getEventsForAdmin', []);
+    }
     await RegistrationService.ensureReady(context);
     return await new EventDao().findAll();
   }
@@ -467,6 +498,10 @@ export class RegistrationService {
    */
   public static async getRegistrationsByEvent(context: common.Context,
     eventId: number, className: string = ''): Promise<Array<RegistrationAuditItem>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<RegistrationAuditItem>>('RegistrationService', 'getRegistrationsByEvent', [eventId, className]);
+    }
     await RegistrationService.ensureReady(context);
     const normalizedClass: string = className.trim();
     const eventDao: EventDao = new EventDao();
@@ -512,6 +547,10 @@ export class RegistrationService {
    */
   public static async getRosterItems(context: common.Context, eventId: number, itemId: number,
     keyword: string, className: string = ''): Promise<Array<RosterItem>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<RosterItem>>('RegistrationService', 'getRosterItems', [eventId, itemId, keyword, className]);
+    }
     await RegistrationService.ensureReady(context);
     const normalizedClass: string = className.trim();
     const itemDao: EventItemDao = new EventItemDao();
@@ -565,6 +604,10 @@ export class RegistrationService {
   }
 
   public static async getMyRegistrations(context: common.Context, userId: number): Promise<Array<Registration>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<Registration>>('RegistrationService', 'getMyRegistrations', [userId]);
+    }
     await RegistrationService.ensureReady(context);
     return await new RegistrationDao().findByUser(userId);
   }
@@ -574,6 +617,10 @@ export class RegistrationService {
    */
   public static async getMyRegistrationItems(context: common.Context,
     userId: number): Promise<Array<MyRegistrationItem>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<MyRegistrationItem>>('RegistrationService', 'getMyRegistrationItems', [userId]);
+    }
     await RegistrationService.ensureReady(context);
     const registrations: Array<Registration> = await new RegistrationDao().findByUser(userId);
     const items: Array<MyRegistrationItem> = [];
@@ -590,7 +637,9 @@ export class RegistrationService {
 
       const item: EventItem | null = await eventItemDao.findById(registration.eventItemId);
       if (item !== null) {
+        view.eventId = item.eventId;
         view.itemName = item.name;
+        view.projectType = item.type;
         const event: Event | null = await eventDao.findById(item.eventId);
         if (event !== null) {
           view.eventName = event.name;
@@ -614,6 +663,10 @@ export class RegistrationService {
    */
   public static async getMyScheduledMatches(context: common.Context,
     userId: number): Promise<Array<MyScheduledMatch>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<MyScheduledMatch>>('RegistrationService', 'getMyScheduledMatches', [userId]);
+    }
     await RegistrationService.ensureReady(context);
     const registrations = await new RegistrationDao().findByUser(userId);
     const myTeamIds: Array<number> = [];
@@ -693,6 +746,10 @@ export class RegistrationService {
    */
   public static async getTeamsForItem(context: common.Context, eventItemId: number,
     userId: number): Promise<Array<TeamOption>> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<Array<TeamOption>>('RegistrationService', 'getTeamsForItem', [eventItemId, userId]);
+    }
     await RegistrationService.ensureReady(context);
     const options: Array<TeamOption> = [];
     const item: EventItem | null = await new EventItemDao().findById(eventItemId);
@@ -731,6 +788,10 @@ export class RegistrationService {
    */
   public static async getItemRegisterState(context: common.Context, eventItemId: number,
     userId: number): Promise<ItemRegisterState> {
+    await RemoteGateway.initialize(context);
+    if (RemoteGateway.isEnabled()) {
+      return await RemoteGateway.call<ItemRegisterState>('RegistrationService', 'getItemRegisterState', [eventItemId, userId]);
+    }
     const state: ItemRegisterState = new ItemRegisterState();
     await RegistrationService.ensureReady(context);
 
@@ -775,6 +836,18 @@ export class RegistrationService {
       return state;
     }
 
+    const user: User | null = await new UserDao().findById(userId);
+    if (user === null) {
+      state.buttonText = '请先登录';
+      return state;
+    }
+    if (user.role === User.ROLE_STUDENT) {
+      state.reason = RegistrationEligibility.scopeMessage(event, user);
+      if (state.reason !== '') {
+        state.buttonText = '不符合参赛范围';
+        return state;
+      }
+    }
     state.canRegister = true;
     state.buttonText = '立即报名';
     return state;
@@ -844,8 +917,12 @@ export class RegistrationService {
     }
     const userDao: UserDao = new UserDao();
     const user: User | null = await userDao.findById(userId);
-    if (user !== null && user.role === User.ROLE_STUDENT) {
-      const scopeMessage: string = RegistrationService.checkScopeEligibility(event, user);
+    if (user === null) {
+      result.message = '请先登录';
+      return result;
+    }
+    if (user.role === User.ROLE_STUDENT) {
+      const scopeMessage: string = RegistrationEligibility.scopeMessage(event, user);
       if (scopeMessage !== '') {
         result.message = scopeMessage;
         return result;
@@ -871,48 +948,6 @@ export class RegistrationService {
     await OperationLogService.record(context, operator,
       approved ? OperationLogService.ACTION_AUDIT_APPROVE : OperationLogService.ACTION_AUDIT_REJECT,
       target, detail);
-  }
-
-  /**
-   * 报名资格校验（仅对 student 生效）：按赛事 scope 检查学校/学院/班级归属。
-   * 符合返回空字符串，不符合返回中文提示。
-   */
-  private static checkScopeEligibility(event: Event, user: User): string {
-    if (event.scope === Event.SCOPE_SCHOOL) {
-      if (user.school !== HOST_SCHOOL) {
-        return `该赛事仅限${HOST_SCHOOL}，您不属于此范围，不能报名`;
-      }
-      return '';
-    }
-    if (event.scope === Event.SCOPE_COLLEGE) {
-      const colleges: Array<string> = RegistrationService.splitScopeValue(event.scopeValue);
-      if (colleges.length > 0 && !colleges.includes(user.college.trim())) {
-        return `该赛事仅限${event.scopeValue}，您不属于此范围，不能报名`;
-      }
-      return '';
-    }
-    if (event.scope === Event.SCOPE_CLASS) {
-      const classes: Array<string> = RegistrationService.splitScopeValue(event.scopeValue);
-      if (classes.length > 0 && !classes.includes(user.className.trim())) {
-        return `该赛事仅限${event.scopeValue}，您不属于此范围，不能报名`;
-      }
-      return '';
-    }
-    return '';
-  }
-
-  /** 拆分参赛范围值：多个名称用逗号（支持中文逗号/空格）分隔。 */
-  private static splitScopeValue(value: string): Array<string> {
-    const normalized: string = value.replace(/，/g, ',');
-    const parts: Array<string> = normalized.split(',');
-    const result: Array<string> = [];
-    for (const part of parts) {
-      const trimmed: string = part.trim();
-      if (trimmed !== '') {
-        result.push(trimmed);
-      }
-    }
-    return result;
   }
 
   private static async buildAuditItem(registration: Registration, item: EventItem, userDao: UserDao,

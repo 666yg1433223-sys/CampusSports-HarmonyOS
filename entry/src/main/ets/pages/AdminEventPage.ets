@@ -1,17 +1,26 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { SurfaceModifier } from '../common/theme/SurfaceModifier';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
 import { ColorConstants } from '../common/theme/ColorConstants';
 import { FontConstants } from '../common/theme/FontConstants';
 import { SpacingConstants } from '../common/theme/SpacingConstants';
+import { EventCoverTheme, EventCoverOption } from '../common/theme/EventCoverTheme';
+import { EventCoverPickerTheme } from '../common/theme/EventCoverPickerTheme';
+import { SoftPressModifier } from '../common/theme/SoftPressModifier';
 import { Logger } from '../common/utils/Logger';
 import { BreakpointSystem } from '../common/utils/BreakpointSystem';
 import { EventDisplayUtil } from '../common/utils/EventDisplayUtil';
+import { EventPresentation } from '../common/utils/EventPresentation';
+import { SportFormatPolicy, SportFormatTemplate } from '../common/utils/SportFormatPolicy';
 import { Event } from '../model/Event';
 import { EventItem } from '../model/EventItem';
 import { User } from '../model/User';
 import { AuthService } from '../service/AuthService';
 import { EventService } from '../service/EventService';
+import { RegistrationService, RegistrationAuditItem } from '../service/RegistrationService';
 
 const ADMIN_EVENT_TAG: string = 'AdminEventPage';
 const VIEW_MODE_LIST: string = 'list';
@@ -46,6 +55,8 @@ class EventItemDraft {
   @Track itemId: number = 0;
   @Track name: string = '';
   @Track type: string = EventItem.TYPE_INDIVIDUAL;
+  @Track formatCode: string = '';
+  @Track formatLocked: boolean = false;
   @Track maxParticipantsText: string = '';
   @Track teamSizeLimitText: string = '';
 }
@@ -57,6 +68,14 @@ class EventItemDraft {
 @Entry
 @Component
 struct AdminEventPage {
+  private nativeLargeSheetOptions: SheetOptions = AppSurface.sheetOptions(SheetSize.LARGE);
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
+  private toolbarSurface: SurfaceModifier = new SurfaceModifier('toolbar');
+  private controlSurface: SurfaceModifier = new SurfaceModifier('control');
+  private softPress: SoftPressModifier = new SoftPressModifier();
+  private readonly coverOptions: EventCoverOption[] = EventCoverTheme.options();
+  private coverSheetOptions: SheetOptions = AppSurface.sheetOptions(SheetSize.LARGE, '选择赛事封面');
+  private readonly formatOptions: SelectOption[] = this.buildFormatOptions();
   @State viewMode: string = VIEW_MODE_LIST;
   @State isWide: boolean = false;
   private breakpointSystem: BreakpointSystem = new BreakpointSystem();
@@ -69,10 +88,14 @@ struct AdminEventPage {
   @State editingEventId: number = 0;
   @State formName: string = '';
   @State formDescription: string = '';
+  @State formCoverKey: string = '';
+  @State showCoverSheet: boolean = false;
   @State formRule: string = '';
   @State formGenderGroup: string = '';
   @State formScope: string = Event.SCOPE_ALL;
   @State formScopeValue: string = '';
+  @State formHostSchool: string = '';
+  @State formIsInterSchool: boolean = false;
   @State formStartTime: string = '';
   @State formEndTime: string = '';
   @State formDeadline: string = '';
@@ -94,6 +117,8 @@ struct AdminEventPage {
   @State pickerMinute: number = 0;
 
   private currentAdminId: number = 0;
+  private currentAdminSchool: string = '';
+  private editingCreatedBy: number = 0;
   @State currentUserRole: string = '';
   private nextDraftKey: number = 1;
 
@@ -138,6 +163,7 @@ struct AdminEventPage {
       const user = await AuthService.getCurrentUser(context);
       this.currentAdminId = user === null ? 0 : user.id;
       this.currentUserRole = user === null ? '' : user.role;
+      this.currentAdminSchool = user === null ? '' : user.school.trim();
     } catch (err) {
       Logger.error(ADMIN_EVENT_TAG, `Load admin info failed: ${JSON.stringify(err)}`);
     }
@@ -195,12 +221,17 @@ struct AdminEventPage {
       return;
     }
     this.editingEventId = 0;
+    this.editingCreatedBy = this.currentAdminId;
     this.formName = '';
     this.formDescription = '';
+    this.formCoverKey = '';
+    this.showCoverSheet = false;
     this.formRule = '';
     this.formGenderGroup = '不限';
     this.formScope = Event.SCOPE_ALL;
     this.formScopeValue = '';
+    this.formHostSchool = this.currentAdminSchool;
+    this.formIsInterSchool = false;
     this.formStartTime = '';
     this.formEndTime = '';
     this.formDeadline = '';
@@ -218,19 +249,26 @@ struct AdminEventPage {
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const items = await EventService.getItemsByEvent(context, event.id);
+      const registrations: RegistrationAuditItem[] =
+        await RegistrationService.getRegistrationsByEvent(context, event.id);
       this.editingEventId = event.id;
+      this.editingCreatedBy = event.createdBy;
       this.formName = event.name;
       this.formDescription = event.description;
+      this.formCoverKey = event.coverKey;
+      this.showCoverSheet = false;
       this.formRule = event.rule;
       this.formGenderGroup = event.genderGroup;
       this.formScope = event.scope;
       this.formScopeValue = event.scopeValue;
+      this.formHostSchool = event.hostSchool;
+      this.formIsInterSchool = event.isInterSchool;
       this.formStartTime = event.startTime;
       this.formEndTime = event.endTime;
       this.formDeadline = event.registerDeadline;
       this.formStatus = event.status;
       this.formError = '';
-      this.formItems = this.buildDraftsFromItems(items);
+      this.formItems = this.buildDraftsFromItems(items, registrations);
       this.viewMode = VIEW_MODE_FORM;
     } catch (err) {
       Logger.error(ADMIN_EVENT_TAG, `Load event items failed: ${JSON.stringify(err)}`);
@@ -240,7 +278,7 @@ struct AdminEventPage {
     }
   }
 
-  private buildDraftsFromItems(items: Array<EventItem>): Array<EventItemDraft> {
+  private buildDraftsFromItems(items: Array<EventItem>, registrations: RegistrationAuditItem[]): Array<EventItemDraft> {
     const drafts: Array<EventItemDraft> = [];
     for (const item of items) {
       const draft: EventItemDraft = new EventItemDraft();
@@ -249,6 +287,8 @@ struct AdminEventPage {
       draft.itemId = item.id;
       draft.name = item.name;
       draft.type = item.type;
+      draft.formatCode = item.formatCode;
+      draft.formatLocked = registrations.some((entry: RegistrationAuditItem): boolean => entry.eventItemId === item.id);
       draft.maxParticipantsText = item.maxParticipants.toString();
       draft.teamSizeLimitText = item.teamSizeLimit.toString();
       drafts.push(draft);
@@ -270,6 +310,10 @@ struct AdminEventPage {
   private removeItem(key: string): void {
     const index: number = this.formItems.findIndex((draft: EventItemDraft): boolean => draft.key === key);
     if (index >= 0) {
+      if (this.formItems[index].formatLocked) {
+        this.getUIContext().getPromptAction().showToast({ message: '已有报名记录的项目不能删除' });
+        return;
+      }
       this.formItems.splice(index, 1);
       this.formItemsVersion++;
     }
@@ -281,9 +325,83 @@ struct AdminEventPage {
    */
   private setDraftType(index: number, type: string): void {
     if (index >= 0 && index < this.formItems.length) {
+      if (this.formItems[index].formatLocked) {
+        return;
+      }
+      if (this.formItems[index].type !== type) {
+        this.formItems[index].formatCode = '';
+      }
       this.formItems[index].type = type;
+      if (type === EventItem.TYPE_INDIVIDUAL) {
+        this.formItems[index].teamSizeLimitText = '1';
+      }
       this.formItemsVersion++;
     }
+  }
+
+  private buildFormatOptions(): SelectOption[] {
+    const options: SelectOption[] = [{ value: '自定义比赛形式' }];
+    SportFormatPolicy.templates().forEach((template: SportFormatTemplate): void => {
+      options.push({ value: template.name });
+    });
+    return options;
+  }
+
+  private selectedFormatIndex(code: string): number {
+    return SportFormatPolicy.templates().findIndex((entry: SportFormatTemplate): boolean => entry.code === code) + 1;
+  }
+
+  private selectedFormatName(code: string): string {
+    const template: SportFormatTemplate | null = SportFormatPolicy.get(code);
+    return template === null ? '自定义比赛形式' : template.name;
+  }
+
+  private setDraftFormat(index: number, optionIndex: number): void {
+    if (index < 0 || index >= this.formItems.length || this.formItems[index].formatLocked) {
+      return;
+    }
+    const draft: EventItemDraft = this.formItems[index];
+    if (optionIndex === 0) {
+      draft.formatCode = '';
+      this.formItemsVersion++;
+      return;
+    }
+    const templates: SportFormatTemplate[] = SportFormatPolicy.templates();
+    if (optionIndex < 1 || optionIndex > templates.length) {
+      return;
+    }
+    const template: SportFormatTemplate = templates[optionIndex - 1];
+    if (draft.formatCode === template.code) {
+      return;
+    }
+    const previous: SportFormatTemplate | null = SportFormatPolicy.get(draft.formatCode);
+    if (draft.name.trim() === '' || (previous !== null && draft.name === previous.name)) {
+      draft.name = template.name;
+    }
+    draft.formatCode = template.code;
+    draft.type = template.type;
+    draft.maxParticipantsText = template.defaultCapacity.toString();
+    draft.teamSizeLimitText = template.defaultRosterSize.toString();
+    this.formItemsVersion++;
+  }
+
+  private isSoloDraft(draft: EventItemDraft): boolean {
+    const template: SportFormatTemplate | null = SportFormatPolicy.get(draft.formatCode);
+    return template !== null && template.type === EventItem.TYPE_TEAM && template.sideSize === 1;
+  }
+
+  private formatHint(draft: EventItemDraft): string {
+    const template: SportFormatTemplate | null = SportFormatPolicy.get(draft.formatCode);
+    if (template === null) {
+      return '自定义项目沿用所选报名方式和人数设置。';
+    }
+    if (this.isSoloDraft(draft)) {
+      return '每人独立报名，按选手编排对阵。';
+    }
+    if (template.type === EventItem.TYPE_INDIVIDUAL) {
+      return '支持个人报名与参赛名单；分组、赛道和计时成绩暂未接入。';
+    }
+    return `每方上场 ${template.sideSize} 人，报名名单上限可另行调整，包含替补。`;
   }
 
   private isTimeFormatValid(value: string): boolean {
@@ -364,6 +482,12 @@ struct AdminEventPage {
   }
 
   private validateForm(): string {
+    if (this.formHostSchool.trim() === '') {
+      return '主办学校未设置，请先补全管理员所属学校';
+    }
+    if (this.formIsInterSchool && this.formScope !== Event.SCOPE_ALL) {
+      return '校际赛事的参赛范围需设为不限';
+    }
     if (this.formName.trim() === '') {
       return '请输入赛事名称';
     }
@@ -389,15 +513,10 @@ struct AdminEventPage {
       if (itemName === '') {
         return '项目名称不能为空';
       }
-      const maxParticipants: number = Number(draft.maxParticipantsText);
-      if (Number.isNaN(maxParticipants) || maxParticipants <= 0) {
-        return `${itemName} 的人数/队伍上限需大于 0`;
-      }
-      if (draft.type === EventItem.TYPE_TEAM) {
-        const teamSizeLimit: number = Number(draft.teamSizeLimitText);
-        if (Number.isNaN(teamSizeLimit) || teamSizeLimit <= 0) {
-          return `${itemName} 的每队人数需大于 0`;
-        }
+      const configurationError: string = SportFormatPolicy.validateFormValues(draft.formatCode, draft.type,
+        draft.maxParticipantsText, draft.teamSizeLimitText);
+      if (configurationError !== '') {
+        return `${itemName}：${configurationError}`;
       }
     }
     return '';
@@ -411,6 +530,7 @@ struct AdminEventPage {
       item.eventId = this.editingEventId;
       item.name = draft.name.trim();
       item.type = draft.type;
+      item.formatCode = draft.formatCode;
       item.maxParticipants = Number(draft.maxParticipantsText);
       item.teamSizeLimit = draft.type === EventItem.TYPE_TEAM ? Number(draft.teamSizeLimitText) : 1;
       items.push(item);
@@ -432,21 +552,27 @@ struct AdminEventPage {
       event.id = this.editingEventId;
       event.name = this.formName.trim();
       event.description = this.formDescription.trim();
+      event.coverKey = this.formCoverKey;
       event.rule = this.formRule.trim();
       event.genderGroup = this.formGenderGroup;
       event.scope = this.formScope;
       event.scopeValue = this.formScopeValue.trim();
+      event.hostSchool = this.formHostSchool.trim();
+      event.isInterSchool = this.formIsInterSchool;
       event.startTime = this.formStartTime.trim();
       event.endTime = this.formEndTime.trim();
       event.registerDeadline = this.formDeadline.trim();
       event.status = this.formStatus;
-      event.createdBy = this.currentAdminId;
+      event.createdBy = this.editingCreatedBy;
 
       const items: Array<EventItem> = this.buildItemsFromDrafts();
       if (this.editingEventId === 0) {
         await EventService.createEventWithItems(context, event, items);
       } else {
-        await EventService.updateEvent(context, event);
+        const updated: boolean = await EventService.updateEvent(context, event, true);
+        if (!updated) {
+          throw new Error('赛事不存在，无法保存');
+        }
         await EventService.saveEventItems(context, this.editingEventId, items);
       }
       const isCreate: boolean = this.editingEventId === 0;
@@ -497,45 +623,13 @@ struct AdminEventPage {
 
   @Builder
   header() {
-    Row() {
-      Text(this.viewMode === VIEW_MODE_LIST ? '返回' : '取消')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBackOrCancel();
-        })
-
-      Text(this.getTitleText())
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-
-      if (this.viewMode === VIEW_MODE_LIST && this.isAdminMode()) {
-        Text('新建')
-          .fontSize(FontConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.PRIMARY)
-          .padding({
-            left: SpacingConstants.SPACE_ITEM,
-            right: SpacingConstants.SPACE_PAGE
-          })
-          .onClick(() => {
-            this.startCreate();
-          })
-      }
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: this.getTitleText(),
+      cancel: this.viewMode !== VIEW_MODE_LIST,
+      actionLabel: this.viewMode === VIEW_MODE_LIST && this.isAdminMode() ? '新建' : '',
+      onBack: (): void => { this.goBackOrCancel(); },
+      onAction: (): void => { this.startCreate(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -645,7 +739,7 @@ struct AdminEventPage {
       }
 
       Row({ space: SpacingConstants.SPACE_ITEM }) {
-        this.smallActionButton('赛程', ColorConstants.PRIMARY, ColorConstants.BG_CARD, ColorConstants.PRIMARY,
+        this.smallActionButton('赛程', ColorConstants.PRIMARY, ColorConstants.TEXT_ON_PRIMARY, ColorConstants.PRIMARY,
           (): void => {
             this.getUIContext().getRouter().pushUrl({
               url: 'pages/AdminSchedulePage',
@@ -668,14 +762,14 @@ struct AdminEventPage {
             })
 
           if (event.status === Event.STATUS_NOT_STARTED || event.status === Event.STATUS_CLOSED) {
-            this.smallActionButton('发布', ColorConstants.PRIMARY, ColorConstants.BG_CARD, ColorConstants.PRIMARY,
+            this.smallActionButton('发布', ColorConstants.PRIMARY, ColorConstants.TEXT_ON_PRIMARY, ColorConstants.PRIMARY,
               (): void => {
                 this.handleStatusChange(event, Event.STATUS_REGISTERING, '赛事已发布');
               })
           }
 
           if (event.status === Event.STATUS_REGISTERING) {
-            this.smallActionButton('关闭', ColorConstants.WARNING, ColorConstants.BG_CARD, ColorConstants.WARNING,
+            this.smallActionButton('关闭', ColorConstants.WARNING, ColorConstants.TEXT_ON_PRIMARY, ColorConstants.WARNING,
               (): void => {
                 this.handleStatusChange(event, Event.STATUS_CLOSED, '赛事已关闭');
               })
@@ -684,7 +778,7 @@ struct AdminEventPage {
 
         if (this.isAdminMode() || this.isTeacherMode()) {
           if (event.status === Event.STATUS_CLOSED) {
-            this.smallActionButton('开始比赛', ColorConstants.SUCCESS, ColorConstants.BG_CARD, ColorConstants.SUCCESS,
+            this.smallActionButton('开始比赛', ColorConstants.SUCCESS, ColorConstants.TEXT_ON_PRIMARY, ColorConstants.SUCCESS,
               (): void => {
                 this.handleStatusChange(event, Event.STATUS_ONGOING, '赛事已开始');
               })
@@ -826,84 +920,92 @@ struct AdminEventPage {
 
   @Builder
   dateTimeSheet() {
-    Column({ space: SpacingConstants.SPACE_CARD }) {
-      Text('选择时间')
-        .fontSize(FontConstants.FONT_CARD_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-        .width('100%')
-
-      Text(`${this.formatDateParts(this.pickerYear, this.pickerMonth, this.pickerDay)} ` +
-        `${this.formatTimeValue(this.pickerHour, this.pickerMinute)}`)
-        .fontSize(FontConstants.FONT_AUX)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .width('100%')
-
-      DatePicker({
-        start: this.pickerStartDate,
-        end: this.pickerEndDate,
-        selected: this.pickerSelectedDate
-      })
-        .width('100%')
-        .height(SpacingConstants.HEIGHT_DATE_PICKER)
-        .onDateChange((date: Date) => {
-          this.pickerYear = date.getFullYear();
-          this.pickerMonth = date.getMonth() + 1;
-          this.pickerDay = date.getDate();
-        })
-
-      TimePicker({
-        selected: this.pickerSelectedTime
-      })
-        .useMilitaryTime(true)
-        .width('100%')
-        .height(SpacingConstants.HEIGHT_TIME_PICKER)
-        .onChange((value: TimePickerResult) => {
-          if (value.hour !== undefined) {
-            this.pickerHour = value.hour;
-          }
-          if (value.minute !== undefined) {
-            this.pickerMinute = value.minute;
-          }
-        })
-
-      Row({ space: SpacingConstants.SPACE_CARD }) {
-        Button('取消')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontColor(ColorConstants.TEXT_SUB)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .border({
-            width: SpacingConstants.LINE_WIDTH,
-            color: ColorConstants.LINE
-          })
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .onClick(() => {
-            this.showDateTimeSheet = false;
-          })
-
-        Button('确定')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
+    Scroll() {
+      Column({ space: SpacingConstants.SPACE_CARD }) {
+        Text('选择时间')
+          .fontSize(FontConstants.FONT_CARD_TITLE)
           .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-          .backgroundColor(ColorConstants.PRIMARY)
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .onClick(() => {
-            this.confirmDateTimePick();
+          .fontColor(ColorConstants.TEXT_MAIN)
+          .width('100%')
+
+        Text(`${this.formatDateParts(this.pickerYear, this.pickerMonth, this.pickerDay)} ` +
+          `${this.formatTimeValue(this.pickerHour, this.pickerMinute)}`)
+          .fontSize(FontConstants.FONT_AUX)
+          .fontColor(ColorConstants.TEXT_SUB)
+          .width('100%')
+
+        DatePicker({
+          start: this.pickerStartDate,
+          end: this.pickerEndDate,
+          selected: this.pickerSelectedDate
+        })
+          .width('100%')
+          .height(SpacingConstants.HEIGHT_DATE_PICKER)
+          .onDateChange((date: Date) => {
+            this.pickerYear = date.getFullYear();
+            this.pickerMonth = date.getMonth() + 1;
+            this.pickerDay = date.getDate();
           })
+
+        TimePicker({
+          selected: this.pickerSelectedTime
+        })
+          .useMilitaryTime(true)
+          .width('100%')
+          .height(SpacingConstants.HEIGHT_TIME_PICKER)
+          .onChange((value: TimePickerResult) => {
+            if (value.hour !== undefined) {
+              this.pickerHour = value.hour;
+            }
+            if (value.minute !== undefined) {
+              this.pickerMinute = value.minute;
+            }
+          })
+
+        Row({ space: SpacingConstants.SPACE_CARD }) {
+          Button('取消')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .onClick(() => {
+              this.showDateTimeSheet = false;
+            })
+
+          Button('确定')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+            .backgroundColor(ColorConstants.PRIMARY)
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .onClick(() => {
+              this.confirmDateTimePick();
+            })
+        }
+        .width('100%')
       }
       .width('100%')
+      .padding({
+        left: SpacingConstants.SPACE_PAGE,
+        right: SpacingConstants.SPACE_PAGE,
+        top: SpacingConstants.SPACE_GROUP,
+        bottom: SpacingConstants.SPACE_GROUP
+      })
+      .constraintSize({ maxWidth: 560 })
     }
     .width('100%')
-    .padding({
-      left: SpacingConstants.SPACE_PAGE,
-      right: SpacingConstants.SPACE_PAGE,
-      top: SpacingConstants.SPACE_GROUP,
-      bottom: SpacingConstants.SPACE_GROUP
-    })
+    .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -963,6 +1065,41 @@ struct AdminEventPage {
   }
 
   @Builder
+  schoolSection() {
+    Column({ space: SpacingConstants.SPACE_CARD }) {
+      this.fieldLabel('主办学校')
+      Text(this.formHostSchool === '' ? '所属学校未设置' : this.formHostSchool)
+        .fontSize(FontConstants.FONT_BODY)
+        .fontColor(ColorConstants.TEXT_MAIN)
+        .width('100%')
+      Row({ space: SpacingConstants.SPACE_CARD }) {
+        Column({ space: SpacingConstants.SPACE_ITEM }) {
+          Text('校际赛事')
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_MAIN)
+          Text('开启后面向各校学生开放报名')
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.TEXT_SUB)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.formIsInterSchool })
+          .selectedColor(ColorConstants.PRIMARY)
+          .accessibilityText('校际赛事')
+          .onChange((isOn: boolean): void => {
+            this.formIsInterSchool = isOn;
+            if (isOn) {
+              this.formScope = Event.SCOPE_ALL;
+              this.formScopeValue = '';
+            }
+          })
+      }
+      .width('100%')
+    }
+    .width('100%')
+  }
+
+  @Builder
   scopeSelector() {
     Column({ space: SpacingConstants.SPACE_ITEM }) {
       this.fieldLabel('参赛范围')
@@ -982,6 +1119,8 @@ struct AdminEventPage {
               color: this.formScope === option.value ? ColorConstants.PRIMARY : ColorConstants.LINE
             })
             .borderRadius(SpacingConstants.RADIUS_BUTTON)
+            .enabled(!this.formIsInterSchool || option.value === Event.SCOPE_ALL)
+            .opacity(this.formIsInterSchool && option.value !== Event.SCOPE_ALL ? 0.4 : 1)
             .onClick(() => {
               this.formScope = option.value;
               if (option.value === Event.SCOPE_ALL || option.value === Event.SCOPE_SCHOOL) {
@@ -995,12 +1134,190 @@ struct AdminEventPage {
     .width('100%')
   }
 
+  private coverSport(): string {
+    const event: Event = new Event();
+    event.name = this.formName;
+    return EventPresentation.sportKind(event, this.buildItemsFromDrafts());
+  }
+
+  private coverLabel(): string {
+    const selected: EventCoverOption | undefined = this.coverOptions.find(
+      (option: EventCoverOption): boolean => option.key === this.formCoverKey);
+    return selected === undefined ? '按比赛项目自动匹配' : selected.label;
+  }
+
+  private chooseCover(key: string): void {
+    this.formCoverKey = key;
+    this.showCoverSheet = false;
+  }
+
+  @Builder
+  coverPreview() {
+    Column({ space: SpacingConstants.SPACE_ITEM }) {
+      this.fieldLabel('赛事封面')
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: SpacingConstants.SPACE_CARD }) {
+          Image(EventCoverTheme.source(this.formCoverKey, this.coverSport(), this.editingEventId))
+            .width(EventCoverPickerTheme.PREVIEW_WIDTH)
+            .height(EventCoverPickerTheme.PREVIEW_HEIGHT)
+            .objectFit(ImageFit.Cover)
+            .borderRadius(SpacingConstants.RADIUS_INPUT)
+            .draggable(false)
+            .accessibilityLevel('no')
+          Column({ space: SpacingConstants.SPACE_ITEM }) {
+            Text(this.coverLabel())
+              .fontSize(FontConstants.FONT_BODY)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(ColorConstants.TEXT_MAIN)
+              .maxLines(2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text('选择封面')
+              .fontSize(FontConstants.FONT_AUX)
+              .fontColor(ColorConstants.PRIMARY)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          SymbolGlyph($r('sys.symbol.chevron_right'))
+            .fontSize(EventCoverPickerTheme.CHECK_SIZE)
+            .fontColor([ColorConstants.TEXT_WEAK])
+            .accessibilityLevel('no')
+        }
+        .width('100%')
+      }
+      .id('adminEventCoverPicker')
+      .width('100%')
+      .padding(EventCoverPickerTheme.OPTION_PADDING)
+      .backgroundColor(ColorConstants.BG_PAGE)
+      .borderRadius(SpacingConstants.RADIUS_INPUT)
+      .attributeModifier(this.softPress)
+      .accessibilityText(`赛事封面，${this.coverLabel()}，点击选择`)
+      .onClick((): void => {
+        this.showCoverSheet = true;
+      })
+      .bindSheet($$this.showCoverSheet, this.coverPickerSheet(), this.coverSheetOptions)
+      Text(EventCoverTheme.isPhoto(this.formCoverKey, this.coverSport(), this.editingEventId) ?
+        '示意封面，非本场赛事现场照片' : '按项目匹配插画，也可选择示意照片')
+        .fontSize(FontConstants.FONT_AUX)
+        .fontColor(ColorConstants.TEXT_SUB)
+        .width('100%')
+    }
+    .width('100%')
+  }
+
+  @Builder
+  coverOption(option: EventCoverOption) {
+    Button({ type: ButtonType.Normal }) {
+      Column() {
+        Image(option.image)
+          .width('100%')
+          .aspectRatio(EventCoverPickerTheme.OPTION_ASPECT)
+          .objectFit(ImageFit.Cover)
+          .draggable(false)
+          .accessibilityLevel('no')
+        Row({ space: SpacingConstants.SPACE_ITEM }) {
+          Text(option.label)
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.TEXT_MAIN)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          if (this.formCoverKey === option.key) {
+            SymbolGlyph($r('sys.symbol.checkmark'))
+              .fontSize(EventCoverPickerTheme.CHECK_SIZE)
+              .fontColor([ColorConstants.PRIMARY])
+              .accessibilityLevel('no')
+          }
+        }
+        .width('100%')
+        .height(EventCoverPickerTheme.OPTION_LABEL_HEIGHT)
+        .padding({ left: EventCoverPickerTheme.OPTION_PADDING, right: EventCoverPickerTheme.OPTION_PADDING })
+      }
+      .width('100%')
+    }
+    .id(`adminEventCover_${option.key}`)
+    .width('100%')
+    .padding(0)
+    .backgroundColor(ColorConstants.BG_CARD)
+    .borderRadius(SpacingConstants.RADIUS_INPUT)
+    .border({ width: EventCoverPickerTheme.SELECTION_BORDER,
+      color: this.formCoverKey === option.key ? ColorConstants.PRIMARY : Color.Transparent })
+    .clip(true)
+    .attributeModifier(this.softPress)
+    .accessibilityText(`${option.label}，${EventPresentation.sportLabel(option.sport)}示意封面`)
+    .accessibilitySelected(this.formCoverKey === option.key)
+    .onClick((): void => {
+      this.chooseCover(option.key);
+    })
+  }
+
+  @Builder
+  coverPickerSheet() {
+    Scroll() {
+      Column({ space: SpacingConstants.SPACE_CARD }) {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: SpacingConstants.SPACE_CARD }) {
+            Column({ space: SpacingConstants.SPACE_ITEM }) {
+              Text('按比赛项目自动匹配')
+                .fontSize(FontConstants.FONT_BODY)
+                .fontColor(ColorConstants.TEXT_MAIN)
+              Text('随比赛项目使用对应的示意封面')
+                .fontSize(FontConstants.FONT_AUX)
+                .fontColor(ColorConstants.TEXT_SUB)
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            if (this.formCoverKey === '') {
+              SymbolGlyph($r('sys.symbol.checkmark'))
+                .fontSize(EventCoverPickerTheme.CHECK_SIZE)
+                .fontColor([ColorConstants.PRIMARY])
+            }
+          }
+          .width('100%')
+        }
+        .id('adminEventCoverAutomatic')
+        .width('100%')
+        .padding(SpacingConstants.SPACE_CARD_PADDING)
+        .backgroundColor(ColorConstants.BG_CARD)
+        .borderRadius(SpacingConstants.RADIUS_INPUT)
+        .attributeModifier(this.softPress)
+        .accessibilityText('按比赛项目自动匹配封面')
+        .accessibilitySelected(this.formCoverKey === '')
+        .onClick((): void => {
+          this.chooseCover('');
+        })
+
+        GridRow({ columns: this.isWide ? 3 : 2, gutter: SpacingConstants.SPACE_CARD }) {
+          ForEach(this.coverOptions, (option: EventCoverOption) => {
+            GridCol() {
+              this.coverOption(option)
+            }
+          }, (option: EventCoverOption): string => option.key)
+        }
+        .width('100%')
+        Text('以下照片均为示意封面，选好后点击表单中的“保存”生效。')
+          .fontSize(FontConstants.FONT_AUX)
+          .fontColor(ColorConstants.TEXT_SUB)
+          .width('100%')
+      }
+      .width('100%')
+      .constraintSize({ maxWidth: EventCoverPickerTheme.SHEET_MAX_WIDTH })
+      .padding({ left: EventCoverPickerTheme.SHEET_SIDE_PADDING,
+        right: EventCoverPickerTheme.SHEET_SIDE_PADDING,
+        top: SpacingConstants.SPACE_CARD, bottom: EventCoverPickerTheme.SHEET_BOTTOM_PADDING })
+    }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+
   @Builder
   basicFormSection() {
     Column({ space: SpacingConstants.SPACE_CARD }) {
       this.inputField('赛事名称 *', '请输入赛事名称', this.formName, (value: string): void => {
         this.formName = value;
       })
+      this.coverPreview()
       this.inputField('赛事说明', '请输入赛事说明/公告', this.formDescription, (value: string): void => {
         this.formDescription = value;
       })
@@ -1008,6 +1325,7 @@ struct AdminEventPage {
         this.formRule = value;
       })
       this.genderSelector()
+      this.schoolSection()
       this.scopeSelector()
       if (this.formScope === Event.SCOPE_COLLEGE) {
         this.inputField('参赛学院（多个用逗号分隔）', '如：体育学院,信息工程学院', this.formScopeValue,
@@ -1048,6 +1366,8 @@ struct AdminEventPage {
         color: this.formItems[index].type === type ? ColorConstants.PRIMARY : ColorConstants.LINE
       })
       .borderRadius(SpacingConstants.RADIUS_BUTTON)
+      .enabled(!this.formItems[index].formatLocked)
+      .opacity(this.formItems[index].formatLocked ? 0.5 : 1)
       .onClick(() => {
         this.setDraftType(index, type);
       })
@@ -1066,13 +1386,44 @@ struct AdminEventPage {
         Text('删除')
           .fontSize(FontConstants.FONT_AUX)
           .fontColor(ColorConstants.DANGER)
+          .enabled(!draft.formatLocked)
+          .opacity(draft.formatLocked ? 0.4 : 1)
           .onClick(() => {
             this.removeItem(draft.key);
           })
       }
       .width('100%')
 
-      TextInput({ placeholder: '项目名称，如：男子篮球（个人）', text: draft.name })
+      this.fieldLabel('比赛形式')
+      Select(this.formatOptions)
+        .selected(this.selectedFormatIndex(draft.formatCode))
+        .value(this.selectedFormatName(draft.formatCode))
+        .font({ size: FontConstants.FONT_BODY })
+        .fontColor(ColorConstants.TEXT_MAIN)
+        .selectedOptionFontColor(ColorConstants.PRIMARY)
+        .width('100%')
+        .height(SpacingConstants.HEIGHT_INPUT)
+        .attributeModifier(this.controlSurface)
+        .borderRadius(SpacingConstants.RADIUS_INPUT)
+        .enabled(!draft.formatLocked)
+        .accessibilityText(`项目 ${index + 1} 比赛形式`)
+        .onSelect((optionIndex: number): void => {
+          this.setDraftFormat(index, optionIndex);
+        })
+
+      Text(this.formatHint(draft))
+        .fontSize(FontConstants.FONT_AUX)
+        .fontColor(ColorConstants.TEXT_SUB)
+        .width('100%')
+
+      if (draft.formatLocked) {
+        Text('已有报名记录，比赛形式与报名方式已锁定。')
+          .fontSize(FontConstants.FONT_AUX)
+          .fontColor(ColorConstants.TEXT_SUB)
+          .width('100%')
+      }
+
+      TextInput({ placeholder: '项目名称，如：男子篮球公开组', text: draft.name })
         .type(InputType.Normal)
         .fontSize(FontConstants.FONT_BODY)
         .fontColor(ColorConstants.TEXT_MAIN)
@@ -1093,13 +1444,16 @@ struct AdminEventPage {
           draft.name = value;
         })
 
-      Row({ space: SpacingConstants.SPACE_ITEM }) {
-        this.typeSelector(index, '个人项目', EventItem.TYPE_INDIVIDUAL)
-        this.typeSelector(index, '团体项目', EventItem.TYPE_TEAM)
+      if (draft.formatCode === '') {
+        Row({ space: SpacingConstants.SPACE_ITEM }) {
+          this.typeSelector(index, '个人报名', EventItem.TYPE_INDIVIDUAL)
+          this.typeSelector(index, '组队报名', EventItem.TYPE_TEAM)
+        }
+        .width('100%')
       }
-      .width('100%')
 
-      if (draft.type === EventItem.TYPE_TEAM) {
+      if (draft.type === EventItem.TYPE_TEAM && !this.isSoloDraft(draft)) {
+        this.fieldLabel('队伍上限')
         TextInput({ placeholder: '队伍上限，如：8', text: draft.maxParticipantsText })
           .type(InputType.Number)
           .fontSize(FontConstants.FONT_BODY)
@@ -1121,7 +1475,8 @@ struct AdminEventPage {
             draft.maxParticipantsText = value;
           })
 
-        TextInput({ placeholder: '每队人数，如：5', text: draft.teamSizeLimitText })
+        this.fieldLabel('每队报名名单人数上限（含替补）')
+        TextInput({ placeholder: '例如：12', text: draft.teamSizeLimitText })
           .type(InputType.Number)
           .fontSize(FontConstants.FONT_BODY)
           .fontColor(ColorConstants.TEXT_MAIN)
@@ -1142,6 +1497,7 @@ struct AdminEventPage {
             draft.teamSizeLimitText = value;
           })
       } else {
+        this.fieldLabel('参赛人数上限')
         TextInput({ placeholder: '人数上限，如：32', text: draft.maxParticipantsText })
           .type(InputType.Number)
           .fontSize(FontConstants.FONT_BODY)
@@ -1223,12 +1579,7 @@ struct AdminEventPage {
         top: SpacingConstants.SPACE_CARD,
         bottom: SpacingConstants.SPACE_GROUP
       })
-      .bindSheet($$this.showDateTimeSheet, this.dateTimeSheet(), {
-        height: SheetSize.LARGE,
-        dragBar: false,
-        showClose: true,
-        backgroundColor: ColorConstants.BG_CARD
-      })
+      .bindSheet($$this.showDateTimeSheet, this.dateTimeSheet(), this.nativeLargeSheetOptions)
     }
     .layoutWeight(1)
     .align(Alignment.TopStart)
@@ -1240,6 +1591,7 @@ struct AdminEventPage {
   formBottomBar() {
     Row() {
       Button(this.isSaving ? '保存中…' : '保存')
+        .id('adminEventSave')
         .width('100%')
         .constraintSize({ maxWidth: this.isWide ? 320 : 10000 })
         .height(SpacingConstants.HEIGHT_BUTTON)
@@ -1262,8 +1614,7 @@ struct AdminEventPage {
       top: SpacingConstants.SPACE_CARD,
       bottom: SpacingConstants.SPACE_CARD
     })
-    .backgroundColor(ColorConstants.GLASS)
-    .backgroundBlurStyle(BlurStyle.Thick)
+    .attributeModifier(this.toolbarSurface)
     .border({
       width: {
         top: SpacingConstants.LINE_WIDTH
@@ -1273,18 +1624,26 @@ struct AdminEventPage {
   }
 
   build() {
-    Column() {
-      this.header()
-
-      if (this.viewMode === VIEW_MODE_FORM) {
-        this.formContent()
-        this.formBottomBar()
-      } else {
-        this.eventListContent()
+    Navigation() {
+      Column() {
+        if (this.viewMode === VIEW_MODE_FORM) {
+          this.formContent()
+          this.formBottomBar()
+        } else {
+          this.eventListContent()
+        }
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

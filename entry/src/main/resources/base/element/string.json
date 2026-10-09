@@ -10,7 +10,7 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "label"
+      "value": "校园体育"
     },
     {
       "name": "EntryFormAbility_desc",
@@ -27,6 +27,14 @@
     {
       "name": "form_desc",
       "value": "展示进行中赛事、赛程与报名概览"
+    },
+    {
+      "name": "event_form_name",
+      "value": "比赛动态"
+    },
+    {
+      "name": "event_form_desc",
+      "value": "从比赛详情添加，查看这场比赛的学校、状态与时间"
     }
   ]
 }

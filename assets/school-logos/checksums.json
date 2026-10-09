@@ -1,0 +1,65 @@
+[
+  {
+    "file": "school_logo_guet.jpg",
+    "dimensions": [
+      411,
+      399
+    ],
+    "bytes": 79493,
+    "sha256": "4751b244284295312a5edf90207f6f42456db8e7703a70f2b7808e78348dc106"
+  },
+  {
+    "file": "school_logo_gxmu.png",
+    "dimensions": [
+      1024,
+      1023
+    ],
+    "bytes": 170477,
+    "sha256": "59d7c44086cea3a84840c39cf2167fcf55155a4057d91e0d86c0ecd31b1ec02b"
+  },
+  {
+    "file": "school_logo_gxmzu.png",
+    "dimensions": [
+      262,
+      262
+    ],
+    "bytes": 83369,
+    "sha256": "bb1dc25954a8f87a3c7db13076dbdcaf3883b1e181e46a80b24e73d9a641b85a"
+  },
+  {
+    "file": "school_logo_gxu.png",
+    "dimensions": [
+      1024,
+      1024
+    ],
+    "bytes": 349855,
+    "sha256": "63cefac1316205e6bc2ec45cd252c413495a19a6925c0be0c4a15b3030429ac5"
+  },
+  {
+    "file": "school_logo_nnnu.png",
+    "dimensions": [
+      1024,
+      1024
+    ],
+    "bytes": 193508,
+    "sha256": "ff85fa7e8ec7bb80501ddee32d6f5dcf9e7739e100ee6c95696baab65900cc35"
+  },
+  {
+    "file": "school_logo_nnxy.png",
+    "dimensions": [
+      300,
+      300
+    ],
+    "bytes": 360955,
+    "sha256": "ff4a44a27d0a15c03fda60aaba40f52dffeea76c04d5d6e3502cee8442033b23"
+  },
+  {
+    "file": "school_logo_szu.png",
+    "dimensions": [
+      330,
+      330
+    ],
+    "bytes": 45051,
+    "sha256": "625dc5792e64ead726d687581510d7696491c2988d068a09e8f7b8e31e8bd14b"
+  }
+]

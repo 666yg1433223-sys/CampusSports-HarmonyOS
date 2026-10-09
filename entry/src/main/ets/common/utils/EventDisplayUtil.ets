@@ -1,6 +1,7 @@
 import { ColorConstants } from '../theme/ColorConstants';
 import { Event } from '../../model/Event';
 import { EventItem } from '../../model/EventItem';
+import { SportFormatPolicy } from './SportFormatPolicy';
 
 /**
  * 赛事展示工具：把数据库枚举值转换为界面文案/颜色。
@@ -50,6 +51,9 @@ export class EventDisplayUtil {
   }
 
   public static getItemLimitText(item: EventItem): string {
+    if (item.formatCode !== '') {
+      return SportFormatPolicy.rosterLabel(item);
+    }
     if (item.type === EventItem.TYPE_TEAM) {
       return `上限 ${item.maxParticipants} 队，每队 ${item.teamSizeLimit} 人`;
     }

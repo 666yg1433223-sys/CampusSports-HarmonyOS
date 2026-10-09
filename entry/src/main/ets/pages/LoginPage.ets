@@ -1,13 +1,16 @@
+import { AppSurface } from '../common/theme/AppSurface';
 import { common } from '@kit.AbilityKit';
 import { ColorConstants } from '../common/theme/ColorConstants';
 import { FontConstants } from '../common/theme/FontConstants';
 import { SpacingConstants } from '../common/theme/SpacingConstants';
+import { HomePageTheme } from '../common/theme/HomePageTheme';
 import { AppConstants } from '../common/theme/AppConstants';
 import { MotionConstants } from '../common/theme/MotionConstants';
 import { Logger } from '../common/utils/Logger';
 import { BreakpointSystem } from '../common/utils/BreakpointSystem';
 import { AuthService, LoginResult } from '../service/AuthService';
 import { DevQuickLoginService } from '../service/DevQuickLoginService';
+import { LiveViewService } from '../service/LiveViewService';
 import { User } from '../model/User';
 
 const LOGIN_TAG: string = 'LoginPage';
@@ -19,6 +22,7 @@ const LOGIN_TAG: string = 'LoginPage';
 @Entry
 @Component
 struct LoginPage {
+  private nativeMediumSheetOptions: SheetOptions = AppSurface.sheetOptions(SheetSize.MEDIUM);
   @State account: string = '';
   @State password: string = '';
   @State errorMessage: string = '';
@@ -61,6 +65,7 @@ struct LoginPage {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const result: LoginResult = await DevQuickLoginService.quickLogin(context, role);
       if (result.success) {
+        LiveViewService.activateSession(result.user === null ? 0 : result.user.id);
         this.showDevPanel = false;
         Logger.info(LOGIN_TAG, `Dev quick login succeeded, role=${role}`);
         this.getUIContext().getRouter().replaceUrl({ url: 'pages/Index' });
@@ -94,6 +99,7 @@ struct LoginPage {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const result: LoginResult = await AuthService.login(context, this.account, this.password);
       if (result.success) {
+        LiveViewService.activateSession(result.user === null ? 0 : result.user.id);
         Logger.info(LOGIN_TAG, 'Login succeeded, enter main interface.');
         this.getUIContext().getRouter().replaceUrl({ url: 'pages/Index' });
         return;
@@ -111,10 +117,11 @@ struct LoginPage {
   logoArea() {
     Column() {
       Column() {
-        Text('体')
+        SymbolGlyph($r('sys.symbol.star_trophy'))
           .fontSize(FontConstants.FONT_TITLE_LARGE)
           .fontWeight(FontWeight.Bold)
-          .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+          .fontColor([ColorConstants.TEXT_ON_PRIMARY])
+          .accessibilityLevel('no')
       }
       .width(SpacingConstants.LOGO_SIZE)
       .height(SpacingConstants.LOGO_SIZE)
@@ -128,7 +135,7 @@ struct LoginPage {
         .fontColor(ColorConstants.TEXT_MAIN)
         .margin({ top: SpacingConstants.SPACE_CARD })
 
-      Text('赛事报名与赛程编排系统')
+      Text('报名比赛，关注校园赛场')
         .fontSize(FontConstants.FONT_BODY)
         .fontColor(ColorConstants.TEXT_SUB)
         .margin({ top: SpacingConstants.SPACE_ITEM })
@@ -152,7 +159,7 @@ struct LoginPage {
         .fontColor(ColorConstants.TEXT_SUB)
         .width('100%')
 
-      Button(this.isDevLoggingIn ? '登录中…' : '管理员')
+      Button(this.isDevLoggingIn ? '登录中…' : '管理员账号')
         .width('100%')
         .height(SpacingConstants.HEIGHT_BUTTON)
         .fontSize(FontConstants.FONT_BODY)
@@ -219,12 +226,18 @@ struct LoginPage {
   }
 
   build() {
+    Scroll() {
     Column() {
       this.logoArea()
 
       Column() {
         Column({ space: SpacingConstants.SPACE_ITEM }) {
+        Text('账号')
+          .fontSize(FontConstants.FONT_AUX)
+          .fontColor(ColorConstants.TEXT_SUB)
+          .width('100%')
         TextInput({ placeholder: '请输入账号（学号/手机号）', text: this.account })
+          .accessibilityText('账号')
           .type(InputType.Normal)
           .fontSize(FontConstants.FONT_BODY)
           .fontColor(ColorConstants.TEXT_MAIN)
@@ -251,8 +264,16 @@ struct LoginPage {
             this.accountFocused = false;
           })
 
+        Text('密码')
+          .fontSize(FontConstants.FONT_AUX)
+          .fontColor(ColorConstants.TEXT_SUB)
+          .width('100%')
+          .margin({ top: SpacingConstants.SPACE_CARD })
         TextInput({ placeholder: '请输入密码', text: this.password })
+          .accessibilityText('密码')
           .type(InputType.Password)
+          .enterKeyType(EnterKeyType.Go)
+          .onSubmit(() => { if (!this.isLoading) { this.handleLogin(); } })
           .fontSize(FontConstants.FONT_BODY)
           .fontColor(ColorConstants.TEXT_MAIN)
           .placeholderColor(ColorConstants.TEXT_WEAK)
@@ -288,14 +309,15 @@ struct LoginPage {
             .margin({ top: SpacingConstants.SPACE_ITEM })
         }
 
-        Button(this.isLoading ? '登录中...' : '登 录')
+        Button(this.isLoading ? '登录中…' : '登录')
+          .buttonStyle(ButtonStyleMode.EMPHASIZED)
           .width('100%')
           .height(SpacingConstants.HEIGHT_BUTTON)
           .fontSize(FontConstants.FONT_BODY)
           .fontWeight(FontWeight.Medium)
           .fontColor(ColorConstants.TEXT_ON_PRIMARY)
           .backgroundColor(this.isLoading ? ColorConstants.PRIMARY_DARK : ColorConstants.PRIMARY)
-          .borderRadius(SpacingConstants.RADIUS_CONTROL)
+          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
           .margin({ top: SpacingConstants.SPACE_GROUP })
           .enabled(!this.isLoading)
           .stateEffect(true)
@@ -309,28 +331,37 @@ struct LoginPage {
         left: SpacingConstants.SPACE_PAGE,
         right: SpacingConstants.SPACE_PAGE
       })
-      .constraintSize({ maxWidth: this.isWide ? 480 : 10000 })
+      .constraintSize({ maxWidth: HomePageTheme.FORM_MAX_WIDTH })
       .alignSelf(ItemAlign.Center)
 
-      Blank()
+      Button('数据连接', { type: ButtonType.Normal })
+        .fontSize(FontConstants.FONT_AUX)
+        .fontColor(ColorConstants.PRIMARY)
+        .backgroundColor(Color.Transparent)
+        .height(SpacingConstants.HEIGHT_BUTTON)
+        .margin({ top: SpacingConstants.SPACE_ITEM })
+        .enabled(!this.isLoading && !this.isDevLoggingIn)
+        .onClick(() => {
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/ConnectionPage' });
+        })
 
       Text(AppConstants.VERSION)
         .fontSize(FontConstants.FONT_SMALL)
         .fontColor(ColorConstants.TEXT_WEAK)
-        .margin({ bottom: SpacingConstants.SPACE_GROUP })
+        .margin({ top: SpacingConstants.SPACE_GROUP, bottom: SpacingConstants.SPACE_GROUP })
         .onClick(() => {
           this.handleVersionTap();
         })
     }
     .width('100%')
+    .padding({ top: SpacingConstants.SPACE_TITLE, bottom: SpacingConstants.SPACE_GROUP })
+    }
+    .width('100%')
     .height('100%')
     .backgroundColor(ColorConstants.BG_PAGE)
-    .justifyContent(FlexAlign.Center)
-    .bindSheet($$this.showDevPanel, this.devQuickLoginPanel(), {
-      height: SheetSize.MEDIUM,
-      dragBar: false,
-      showClose: true,
-      backgroundColor: ColorConstants.BG_CARD
-    })
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+    .bindSheet($$this.showDevPanel, this.devQuickLoginPanel(), this.nativeMediumSheetOptions)
   }
 }

@@ -1,6 +1,6 @@
 /**
  * 间距、圆角、阴影主题常量（单位 vp）。
- * 取值严格遵循《毕设 UI 风格规范》第二节，页面禁止写死间距。
+ * 分组表面使用一致的圆角，保留现有控件高度与响应式尺寸。
  */
 export class SpacingConstants {
   /** 页面左右边距 */
@@ -17,16 +17,16 @@ export class SpacingConstants {
   static readonly LINE_WIDTH: number = 1;
 
   /** 卡片圆角 */
-  static readonly RADIUS_CARD: number = 16;
+  static readonly RADIUS_CARD: number = 20;
   /** 按钮圆角 */
-  static readonly RADIUS_BUTTON: number = 8;
+  static readonly RADIUS_BUTTON: number = 16;
   /** 输入框圆角 */
-  static readonly RADIUS_INPUT: number = 8;
+  static readonly RADIUS_INPUT: number = 16;
   /** 主按钮胶囊圆角（规格：主按钮可用 24） */
   static readonly RADIUS_CAPSULE: number = 24;
   /** 底部弹层圆角 */
-  static readonly RADIUS_SHEET: number = 16;
-  static readonly RADIUS_GROUP: number = 16;
+  static readonly RADIUS_SHEET: number = 24;
+  static readonly RADIUS_GROUP: number = 20;
   static readonly RADIUS_CONTROL: number = 12;
   static readonly SPACE_TITLE: number = 28;
   /** 登录页 Logo 尺寸 */
@@ -57,6 +57,12 @@ export class SpacingConstants {
   static readonly SIDEBAR_WIDTH: number = 200;
   /** 资料表单标签列宽度 */
   static readonly LABEL_WIDTH: number = 72;
+  /** 空态内容限宽，长说明保持居中并自动换行 */
+  static readonly STATE_CONTENT_MAX_WIDTH: number = 400;
+  /** 空态系统符号尺寸 */
+  static readonly EMPTY_ICON_SIZE: number = 48;
+  /** 加载进度尺寸 */
+  static readonly LOADING_SIZE: number = 32;
 
   /** 卡片轻阴影：横向偏移 */
   static readonly SHADOW_CARD_OFFSET_X: number = 0;
@@ -64,6 +70,6 @@ export class SpacingConstants {
   static readonly SHADOW_CARD_OFFSET_Y: number = 2;
   /** 卡片轻阴影：模糊半径 */
   static readonly SHADOW_CARD_RADIUS: number = 8;
-  /** 卡片轻阴影：颜色 rgba(0,0,0,0.06) */
-  static readonly SHADOW_CARD_COLOR: string = 'rgba(0, 0, 0, 0.06)';
+  /** 卡片轻阴影：通过表面色区分层级，降低阴影存在感 */
+  static readonly SHADOW_CARD_COLOR: string = 'rgba(0, 0, 0, 0.04)';
 }

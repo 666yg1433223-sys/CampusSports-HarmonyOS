@@ -9,14 +9,18 @@
       "tablet",
       "2in1"
     ],
-    "requestPermissions": [
-      {
-        "name": "ohos.permission.NOTIFICATION_CONTROLLER"
-      }
-    ],
     "deliveryWithInstall": true,
     "installationFree": false,
+    "requestPermissions": [
+      { "name": "ohos.permission.INTERNET" }
+    ],
     "pages": "$profile:main_pages",
+    "metadata": [
+      {
+        "name": "ohos.arkui.UIMaterial.state",
+        "value": "enable"
+      }
+    ],
     "abilities": [
       {
         "name": "EntryAbility",

@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -20,6 +22,7 @@ const BACKUP_PAGE_TAG: string = 'BackupPage';
 @Entry
 @Component
 struct BackupPage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State backupList: Array<BackupFileInfo> = [];
   @State isBusy: boolean = false;
   @State resultText: string = '';
@@ -142,31 +145,10 @@ struct BackupPage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('数据备份/恢复')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '数据备份/恢复',
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -227,99 +209,108 @@ struct BackupPage {
   }
 
   build() {
-    Column() {
-      this.header()
+    Navigation() {
+      Column() {
+        if (this.isCheckingPermission) {
+          LoadingView({ text: '校验权限中…' })
+            .layoutWeight(1)
+        } else if (!this.hasPermission) {
+          EmptyState({
+            message: '无权限访问',
+            description: '数据备份/恢复入口仅管理员可用',
+            actionText: '返回',
+            onAction: (): void => {
+              this.goBack();
+            }
+          })
+            .layoutWeight(1)
+        } else {
+          Scroll() {
+            Column({ space: SpacingConstants.SPACE_CARD }) {
+              Column({ space: SpacingConstants.SPACE_ITEM }) {
+                Text('备份说明')
+                  .fontSize(FontConstants.FONT_CARD_TITLE)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ColorConstants.TEXT_MAIN)
+                  .width('100%')
 
-      if (this.isCheckingPermission) {
-        LoadingView({ text: '校验权限中…' })
-          .layoutWeight(1)
-      } else if (!this.hasPermission) {
-        EmptyState({
-          message: '无权限访问',
-          description: '数据备份/恢复入口仅管理员可用',
-          actionText: '返回',
-          onAction: (): void => {
-            this.goBack();
-          }
-        })
-          .layoutWeight(1)
-      } else {
-        Scroll() {
-          Column({ space: SpacingConstants.SPACE_CARD }) {
-            Column({ space: SpacingConstants.SPACE_ITEM }) {
-              Text('备份说明')
-                .fontSize(FontConstants.FONT_CARD_TITLE)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(ColorConstants.TEXT_MAIN)
-                .width('100%')
+                Text('备份会将本地数据库整体导出到应用文档目录（documents/backups），' +
+                  '备份前无需清库；恢复会用备份文件覆盖当前数据，执行前必须二次确认。' +
+                  '仅支持整库备份/恢复，不支持增量与云备份。')
+                  .fontSize(FontConstants.FONT_AUX)
+                  .fontColor(ColorConstants.TEXT_SUB)
+                  .width('100%')
 
-              Text('备份会将本地数据库整体导出到应用文档目录（documents/backups），' +
-                '备份前无需清库；恢复会用备份文件覆盖当前数据，执行前必须二次确认。' +
-                '仅支持整库备份/恢复，不支持增量与云备份。')
-                .fontSize(FontConstants.FONT_AUX)
-                .fontColor(ColorConstants.TEXT_SUB)
-                .width('100%')
+                Button(this.isBusy ? '处理中…' : '立即备份')
+                  .width('100%')
+                  .height(SpacingConstants.HEIGHT_BUTTON)
+                  .fontSize(FontConstants.FONT_BODY)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+                  .backgroundColor(this.isBusy ? ColorConstants.TEXT_WEAK : ColorConstants.PRIMARY)
+                  .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+                  .enabled(!this.isBusy)
+                  .margin({ top: SpacingConstants.SPACE_CARD })
+                  .onClick(() => {
+                    this.handleBackup();
+                  })
+              }
+              .width('100%')
+              .padding(SpacingConstants.SPACE_CARD_PADDING)
+              .backgroundColor(ColorConstants.BG_CARD)
+              .borderRadius(SpacingConstants.RADIUS_CARD)
 
-              Button(this.isBusy ? '处理中…' : '立即备份')
-                .width('100%')
-                .height(SpacingConstants.HEIGHT_BUTTON)
-                .fontSize(FontConstants.FONT_BODY)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-                .backgroundColor(this.isBusy ? ColorConstants.TEXT_WEAK : ColorConstants.PRIMARY)
-                .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-                .enabled(!this.isBusy)
-                .margin({ top: SpacingConstants.SPACE_CARD })
-                .onClick(() => {
-                  this.handleBackup();
+              if (this.resultText !== '') {
+                Text(this.resultText)
+                  .fontSize(FontConstants.FONT_AUX)
+                  .fontColor(ColorConstants.TEXT_SUB)
+                  .width('100%')
+                  .padding(SpacingConstants.SPACE_CARD_PADDING)
+                  .backgroundColor(ColorConstants.BG_CARD)
+                  .borderRadius(SpacingConstants.RADIUS_CARD)
+              }
+
+              if (this.backupList.length === 0) {
+                EmptyState({
+                  message: '暂无备份文件',
+                  description: '点击上方“立即备份”导出第一份数据库备份'
                 })
+                  .width('100%')
+                  .padding({ top: SpacingConstants.SPACE_GROUP, bottom: SpacingConstants.SPACE_GROUP })
+              } else {
+                ForEach(this.backupList, (file: BackupFileInfo) => {
+                  this.backupCard(file)
+                }, (file: BackupFileInfo) => `${this.listVersion}_${file.fileName}`)
+              }
             }
             .width('100%')
-            .padding(SpacingConstants.SPACE_CARD_PADDING)
-            .backgroundColor(ColorConstants.BG_CARD)
-            .borderRadius(SpacingConstants.RADIUS_CARD)
-
-            if (this.resultText !== '') {
-              Text(this.resultText)
-                .fontSize(FontConstants.FONT_AUX)
-                .fontColor(ColorConstants.TEXT_SUB)
-                .width('100%')
-                .padding(SpacingConstants.SPACE_CARD_PADDING)
-                .backgroundColor(ColorConstants.BG_CARD)
-                .borderRadius(SpacingConstants.RADIUS_CARD)
-            }
-
-            if (this.backupList.length === 0) {
-              EmptyState({
-                message: '暂无备份文件',
-                description: '点击上方“立即备份”导出第一份数据库备份'
-              })
-                .width('100%')
-                .padding({ top: SpacingConstants.SPACE_GROUP, bottom: SpacingConstants.SPACE_GROUP })
-            } else {
-              ForEach(this.backupList, (file: BackupFileInfo) => {
-                this.backupCard(file)
-              }, (file: BackupFileInfo) => `${this.listVersion}_${file.fileName}`)
-            }
+            .constraintSize({ maxWidth: this.isWide ? 720 : 10000 })
+            .alignSelf(ItemAlign.Center)
+            .padding({
+              left: SpacingConstants.SPACE_PAGE,
+              right: SpacingConstants.SPACE_PAGE,
+              top: SpacingConstants.SPACE_CARD,
+              bottom: SpacingConstants.SPACE_GROUP
+            })
           }
+          .layoutWeight(1)
           .width('100%')
-          .constraintSize({ maxWidth: this.isWide ? 720 : 10000 })
-          .alignSelf(ItemAlign.Center)
-          .padding({
-            left: SpacingConstants.SPACE_PAGE,
-            right: SpacingConstants.SPACE_PAGE,
-            top: SpacingConstants.SPACE_CARD,
-            bottom: SpacingConstants.SPACE_GROUP
-          })
+          .align(Alignment.Top)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
         }
-        .layoutWeight(1)
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

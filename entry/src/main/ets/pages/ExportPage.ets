@@ -1,3 +1,5 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -12,6 +14,7 @@ import { User } from '../model/User';
 import { AuthService } from '../service/AuthService';
 import { EventService } from '../service/EventService';
 import { ExportResult, ExportService } from '../service/ExportService';
+import { NativeShareService } from '../service/NativeShareService';
 
 const EXPORT_PAGE_TAG: string = 'ExportPage';
 
@@ -22,10 +25,14 @@ const EXPORT_PAGE_TAG: string = 'ExportPage';
 @Entry
 @Component
 struct ExportPage {
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
   @State events: Array<Event> = [];
   @State selectedEventId: number = 0;
   @State isBusy: boolean = false;
   @State resultText: string = '';
+  @State exportedFilePath: string = '';
+  @State exportedFileName: string = '';
+  @State isSharing: boolean = false;
   @State hasPermission: boolean = false;
   @State isCheckingPermission: boolean = true;
   @State isLoading: boolean = false;
@@ -96,15 +103,21 @@ struct ExportPage {
   }
 
   private async handleExport(): Promise<void> {
-    if (this.isBusy || this.selectedEventId === 0) {
+    if (this.isBusy || this.isSharing || this.selectedEventId === 0) {
       return;
     }
     this.isBusy = true;
     this.resultText = '';
+    this.exportedFilePath = '';
+    this.exportedFileName = '';
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const result: ExportResult = await ExportService.exportEventResults(context, this.selectedEventId);
-      this.resultText = result.success ? `已保存：${result.filePath}` : result.message;
+      this.resultText = result.success ? '成绩表已生成，可选择应用分享或保存文件。' : result.message;
+      if (result.success) {
+        this.exportedFilePath = result.filePath;
+        this.exportedFileName = result.fileName;
+      }
       this.getUIContext().getPromptAction().showToast({ message: result.message });
     } catch (err) {
       Logger.error(EXPORT_PAGE_TAG, `Export failed: ${JSON.stringify(err)}`);
@@ -118,33 +131,28 @@ struct ExportPage {
     this.getUIContext().getRouter().back();
   }
 
+  private async handleShare(): Promise<void> {
+    if (this.isSharing || this.isBusy || this.exportedFilePath === '') {
+      return;
+    }
+    this.isSharing = true;
+    try {
+      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const message: string = await NativeShareService.shareResultsFile(context, this.exportedFilePath);
+      if (message !== '') {
+        this.getUIContext().getPromptAction().showToast({ message });
+      }
+    } finally {
+      this.isSharing = false;
+    }
+  }
+
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('成绩导出')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '成绩导出',
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -167,134 +175,177 @@ struct ExportPage {
       .maxLines(1)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
       .onClick(() => {
+        if (this.isBusy || this.isSharing || this.selectedEventId === event.id) {
+          return;
+        }
         this.selectedEventId = event.id;
         this.resultText = '';
+        this.exportedFilePath = '';
+        this.exportedFileName = '';
       })
   }
 
   build() {
-    Column() {
-      this.header()
+    Navigation() {
+      Column() {
+        if (this.isCheckingPermission) {
+          LoadingView({ text: '校验权限中…' })
+            .layoutWeight(1)
+        } else if (!this.hasPermission) {
+          EmptyState({
+            message: '无权限访问',
+            description: '成绩导出入口仅管理员可用',
+            actionText: '返回',
+            onAction: (): void => {
+              this.goBack();
+            }
+          })
+            .layoutWeight(1)
+        } else {
+          Scroll() {
+            Column({ space: SpacingConstants.SPACE_CARD }) {
+              Column({ space: SpacingConstants.SPACE_ITEM }) {
+                Text('选择赛事')
+                  .fontSize(FontConstants.FONT_CARD_TITLE)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ColorConstants.TEXT_MAIN)
+                  .width('100%')
 
-      if (this.isCheckingPermission) {
-        LoadingView({ text: '校验权限中…' })
-          .layoutWeight(1)
-      } else if (!this.hasPermission) {
-        EmptyState({
-          message: '无权限访问',
-          description: '成绩导出入口仅管理员可用',
-          actionText: '返回',
-          onAction: (): void => {
-            this.goBack();
-          }
-        })
-          .layoutWeight(1)
-      } else {
-        Column({ space: SpacingConstants.SPACE_CARD }) {
-          Column({ space: SpacingConstants.SPACE_ITEM }) {
-            Text('选择赛事')
-              .fontSize(FontConstants.FONT_CARD_TITLE)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ColorConstants.TEXT_MAIN)
-              .width('100%')
+                if (this.isLoading) {
+                  LoadingView({ text: '加载中…' })
+                    .width('100%')
+                } else if (this.events.length === 0) {
+                  Text('暂无赛事')
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(ColorConstants.TEXT_WEAK)
+                    .width('100%')
+                } else {
+                  Scroll() {
+                    Row({ space: SpacingConstants.SPACE_ITEM }) {
+                      ForEach(this.events, (event: Event) => {
+                        this.eventChip(event)
+                      }, (event: Event) => event.id.toString())
+                    }
+                  }
+                  .scrollable(ScrollDirection.Horizontal)
+                  .scrollBar(BarState.Off)
+                  .width('100%')
+                }
 
-            if (this.isLoading) {
-              LoadingView({ text: '加载中…' })
-                .width('100%')
-            } else if (this.events.length === 0) {
-              Text('暂无赛事')
-                .fontSize(FontConstants.FONT_AUX)
-                .fontColor(ColorConstants.TEXT_WEAK)
-                .width('100%')
-            } else {
-              Scroll() {
-                Row({ space: SpacingConstants.SPACE_ITEM }) {
-                  ForEach(this.events, (event: Event) => {
-                    this.eventChip(event)
-                  }, (event: Event) => event.id.toString())
+                if (this.getSelectedEvent() !== null) {
+                  Row() {
+                    Text(`当前赛事：${this.getSelectedEventName()}`)
+                      .fontSize(FontConstants.FONT_AUX)
+                      .fontColor(ColorConstants.TEXT_SUB)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .layoutWeight(1)
+
+                    Text(EventDisplayUtil.getStatusLabel(this.getSelectedEventStatus()))
+                      .fontSize(FontConstants.FONT_SMALL)
+                      .fontColor(EventDisplayUtil.getStatusColor(this.getSelectedEventStatus()))
+                  }
+                  .width('100%')
                 }
               }
-              .scrollable(ScrollDirection.Horizontal)
-              .scrollBar(BarState.Off)
-              .width('100%')
-            }
-
-            if (this.getSelectedEvent() !== null) {
-              Row() {
-                Text(`当前赛事：${this.getSelectedEventName()}`)
-                  .fontSize(FontConstants.FONT_AUX)
-                  .fontColor(ColorConstants.TEXT_SUB)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .layoutWeight(1)
-
-                Text(EventDisplayUtil.getStatusLabel(this.getSelectedEventStatus()))
-                  .fontSize(FontConstants.FONT_SMALL)
-                  .fontColor(EventDisplayUtil.getStatusColor(this.getSelectedEventStatus()))
-              }
-              .width('100%')
-            }
-          }
-          .width('100%')
-          .padding(SpacingConstants.SPACE_CARD_PADDING)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .borderRadius(SpacingConstants.RADIUS_CARD)
-
-          Column({ space: SpacingConstants.SPACE_ITEM }) {
-            Text('导出说明')
-              .fontSize(FontConstants.FONT_CARD_TITLE)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ColorConstants.TEXT_MAIN)
-              .width('100%')
-
-            Text('导出指定赛事的成绩表（项目、参赛队伍/姓名、名次、比分/结果），' +
-              '保存为 CSV 文件到应用文档目录（documents/exports）；仅已结束且录入比分的赛事可导出。')
-              .fontSize(FontConstants.FONT_AUX)
-              .fontColor(ColorConstants.TEXT_SUB)
-              .width('100%')
-
-            Button(this.isBusy ? '导出中…' : '导出成绩表')
-              .width('100%')
-              .height(SpacingConstants.HEIGHT_BUTTON)
-              .fontSize(FontConstants.FONT_BODY)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-              .backgroundColor(this.isBusy ? ColorConstants.TEXT_WEAK : ColorConstants.PRIMARY)
-              .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-              .enabled(!this.isBusy && this.selectedEventId !== 0)
-              .margin({ top: SpacingConstants.SPACE_CARD })
-              .onClick(() => {
-                this.handleExport();
-              })
-          }
-          .width('100%')
-          .padding(SpacingConstants.SPACE_CARD_PADDING)
-          .backgroundColor(ColorConstants.BG_CARD)
-          .borderRadius(SpacingConstants.RADIUS_CARD)
-
-          if (this.resultText !== '') {
-            Text(this.resultText)
-              .fontSize(FontConstants.FONT_AUX)
-              .fontColor(ColorConstants.TEXT_SUB)
               .width('100%')
               .padding(SpacingConstants.SPACE_CARD_PADDING)
               .backgroundColor(ColorConstants.BG_CARD)
               .borderRadius(SpacingConstants.RADIUS_CARD)
+
+              Column({ space: SpacingConstants.SPACE_ITEM }) {
+                Text('导出说明')
+                  .fontSize(FontConstants.FONT_CARD_TITLE)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ColorConstants.TEXT_MAIN)
+                  .width('100%')
+
+                Text('导出指定赛事的成绩表（项目、参赛队伍/姓名、名次、比分/结果），' +
+                  '生成 CSV 文件后，可通过系统分享选择应用或保存位置；仅已结束且录入比分的赛事可导出。')
+                  .fontSize(FontConstants.FONT_AUX)
+                  .fontColor(ColorConstants.TEXT_SUB)
+                  .width('100%')
+
+                Button(this.isBusy ? '导出中…' : '导出成绩表')
+                  .width('100%')
+                  .height(SpacingConstants.HEIGHT_BUTTON)
+                  .fontSize(FontConstants.FONT_BODY)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+                  .backgroundColor(this.isBusy ? ColorConstants.TEXT_WEAK : ColorConstants.PRIMARY)
+                  .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+                  .enabled(!this.isBusy && !this.isSharing && this.selectedEventId !== 0)
+                  .margin({ top: SpacingConstants.SPACE_CARD })
+                  .onClick(() => {
+                    this.handleExport();
+                  })
+              }
+              .width('100%')
+              .padding(SpacingConstants.SPACE_CARD_PADDING)
+              .backgroundColor(ColorConstants.BG_CARD)
+              .borderRadius(SpacingConstants.RADIUS_CARD)
+
+              if (this.resultText !== '') {
+                Column({ space: SpacingConstants.SPACE_ITEM }) {
+                  Text(this.resultText)
+                    .fontSize(FontConstants.FONT_AUX)
+                    .fontColor(ColorConstants.TEXT_SUB)
+                    .width('100%')
+
+                  if (this.exportedFileName !== '') {
+                    Text(this.exportedFileName)
+                      .fontSize(FontConstants.FONT_BODY)
+                      .fontColor(ColorConstants.TEXT_MAIN)
+                      .maxLines(2)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .width('100%')
+
+                    Button(this.isSharing ? '分享面板打开中…' : '分享成绩文件')
+                      .width('100%')
+                      .height(SpacingConstants.HEIGHT_BUTTON)
+                      .fontSize(FontConstants.FONT_BODY)
+                      .fontColor(ColorConstants.PRIMARY)
+                      .backgroundColor(ColorConstants.BG_SECONDARY)
+                      .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+                      .enabled(!this.isSharing && !this.isBusy)
+                      .onClick(() => {
+                        this.handleShare();
+                      })
+                  }
+                }
+                .width('100%')
+                .padding(SpacingConstants.SPACE_CARD_PADDING)
+                .backgroundColor(ColorConstants.BG_CARD)
+                .borderRadius(SpacingConstants.RADIUS_CARD)
+              }
+            }
+            .width('100%')
+            .constraintSize({ maxWidth: this.isWide ? 720 : 10000 })
+            .alignSelf(ItemAlign.Center)
+            .padding({
+              left: SpacingConstants.SPACE_PAGE,
+              right: SpacingConstants.SPACE_PAGE,
+              top: SpacingConstants.SPACE_CARD,
+              bottom: SpacingConstants.SPACE_GROUP
+            })
           }
+          .width('100%')
+          .align(Alignment.Top)
+          .scrollBar(BarState.Off)
+          .layoutWeight(1)
         }
-        .width('100%')
-        .constraintSize({ maxWidth: this.isWide ? 720 : 10000 })
-        .alignSelf(ItemAlign.Center)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_PAGE,
-          top: SpacingConstants.SPACE_CARD
-        })
-        .layoutWeight(1)
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
   }
 }

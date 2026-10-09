@@ -1,3 +1,6 @@
+import { AppSurface } from '../common/theme/AppSurface';
+import { SurfaceModifier } from '../common/theme/SurfaceModifier';
+import { AppPageHeader } from '../common/components/AppPageHeader';
 import { common } from '@kit.AbilityKit';
 import { EmptyState } from '../common/components/EmptyState';
 import { LoadingView } from '../common/components/LoadingView';
@@ -30,6 +33,9 @@ interface AuditStatusOption {
 @Entry
 @Component
 struct AdminAuditPage {
+  private nativeMediumSheetOptions: SheetOptions = AppSurface.sheetOptions(SheetSize.MEDIUM);
+  private pageTitleOptions: NavigationTitleOptions = AppSurface.titleOptions();
+  private toolbarSurface: SurfaceModifier = new SurfaceModifier('toolbar');
   @State events: Array<Event> = [];
   @State selectedEventId: number = ALL_EVENTS_ID;
   @State registrations: Array<RegistrationAuditItem> = [];
@@ -239,6 +245,7 @@ struct AdminAuditPage {
       return;
     }
     this.isAuditing = true;
+    const notificationEpoch: number = NotificationService.getSessionEpoch();
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const updated: boolean =
@@ -260,7 +267,7 @@ struct AdminAuditPage {
           this.registrations.find((row: RegistrationAuditItem): boolean => row.registrationId === registrationId);
         if (item !== undefined) {
           NotificationService.publishAuditResult(context, item.registrationId, item.userName,
-            item.itemName, approved, item.eventItemId);
+            item.itemName, approved, item.eventItemId, notificationEpoch);
         }
       }
       await this.reloadRegistrations();
@@ -277,6 +284,7 @@ struct AdminAuditPage {
       return;
     }
     this.isAuditing = true;
+    const notificationEpoch: number = NotificationService.getSessionEpoch();
     try {
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const ids: Array<number> = this.selectedIds.slice();
@@ -296,7 +304,7 @@ struct AdminAuditPage {
           this.registrations.find((row: RegistrationAuditItem): boolean => row.registrationId === registrationId);
         if (item !== undefined) {
           NotificationService.publishAuditResult(context, item.registrationId, item.userName,
-            item.itemName, true, item.eventItemId);
+            item.itemName, true, item.eventItemId, notificationEpoch);
         }
       }
       await this.reloadRegistrations();
@@ -314,31 +322,10 @@ struct AdminAuditPage {
 
   @Builder
   header() {
-    Row() {
-      Text('返回')
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_ITEM
-        })
-        .onClick(() => {
-          this.goBack();
-        })
-
-      Text('报名审核')
-        .fontSize(FontConstants.FONT_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-
-      Blank()
-    }
-    .width('100%')
-    .padding({
-      top: SpacingConstants.SPACE_CARD,
-      bottom: SpacingConstants.SPACE_CARD
+    AppPageHeader({
+      title: '报名审核',
+      onBack: (): void => { this.goBack(); }
     })
-    .backgroundColor(ColorConstants.BG_CARD)
   }
 
   @Builder
@@ -560,11 +547,11 @@ struct AdminAuditPage {
 
       if (item.status === Registration.STATUS_PENDING && this.isAdminMode()) {
         Row({ space: SpacingConstants.SPACE_ITEM }) {
-          this.smallActionButton('通过', ColorConstants.SUCCESS, ColorConstants.BG_CARD, ColorConstants.SUCCESS,
+          this.smallActionButton('通过', ColorConstants.SUCCESS, ColorConstants.TEXT_ON_PRIMARY, ColorConstants.SUCCESS,
             !this.isAuditing, (): void => {
               this.confirmAudit(item.registrationId, true);
             })
-          this.smallActionButton('驳回', ColorConstants.DANGER, ColorConstants.BG_CARD, ColorConstants.DANGER,
+          this.smallActionButton('驳回', ColorConstants.DANGER, ColorConstants.TEXT_ON_PRIMARY, ColorConstants.DANGER,
             !this.isAuditing, (): void => {
               this.confirmAudit(item.registrationId, false);
             })
@@ -594,11 +581,13 @@ struct AdminAuditPage {
 
   @Builder
   batchBar() {
-    Row() {
+    Row({ space: SpacingConstants.SPACE_CARD }) {
       Text(this.selectedIds.length === 0 ? '勾选待审核报名后可批量通过' : `已选 ${this.selectedIds.length} 条`)
         .fontSize(FontConstants.FONT_AUX)
         .fontColor(ColorConstants.TEXT_SUB)
         .layoutWeight(1)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
 
       Button(this.isAuditing ? '处理中…' : '批量通过')
         .height(SpacingConstants.HEIGHT_BUTTON)
@@ -623,8 +612,8 @@ struct AdminAuditPage {
       top: SpacingConstants.SPACE_CARD,
       bottom: SpacingConstants.SPACE_CARD
     })
-    .backgroundColor(ColorConstants.GLASS)
-    .backgroundBlurStyle(BlurStyle.Thick)
+    .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+    .attributeModifier(this.toolbarSurface)
     .border({
       width: {
         top: SpacingConstants.LINE_WIDTH
@@ -635,176 +624,187 @@ struct AdminAuditPage {
 
   @Builder
   rejectSheet() {
-    Column({ space: SpacingConstants.SPACE_CARD }) {
-      Text('驳回报名')
-        .fontSize(FontConstants.FONT_CARD_TITLE)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ColorConstants.TEXT_MAIN)
-        .width('100%')
-
-      Text('请填写驳回原因，学生端报名状态将显示该原因')
-        .fontSize(FontConstants.FONT_AUX)
-        .fontColor(ColorConstants.TEXT_SUB)
-        .width('100%')
-
-      TextArea({ placeholder: '请输入驳回原因（必填）', text: this.rejectReasonInput })
-        .fontSize(FontConstants.FONT_BODY)
-        .fontColor(ColorConstants.TEXT_MAIN)
-        .placeholderColor(ColorConstants.TEXT_WEAK)
-        .caretColor(ColorConstants.PRIMARY)
-        .height(SpacingConstants.HEIGHT_TEXTAREA)
-        .backgroundColor(ColorConstants.BG_CARD)
-        .border({
-          width: SpacingConstants.LINE_WIDTH,
-          color: ColorConstants.LINE
-        })
-        .borderRadius(SpacingConstants.RADIUS_INPUT)
-        .padding({
-          left: SpacingConstants.SPACE_CARD_PADDING,
-          right: SpacingConstants.SPACE_CARD_PADDING,
-          top: SpacingConstants.SPACE_ITEM,
-          bottom: SpacingConstants.SPACE_ITEM
-        })
-        .onChange((value: string) => {
-          this.rejectReasonInput = value;
-        })
-
-      if (this.rejectError !== '') {
-        Text(this.rejectError)
-          .fontSize(FontConstants.FONT_AUX)
-          .fontColor(ColorConstants.DANGER)
+    Scroll() {
+      Column({ space: SpacingConstants.SPACE_CARD }) {
+        Text('驳回报名')
+          .fontSize(FontConstants.FONT_CARD_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ColorConstants.TEXT_MAIN)
           .width('100%')
-      }
 
-      Row({ space: SpacingConstants.SPACE_CARD }) {
-        Button('取消')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
+        Text('请填写驳回原因，学生端报名状态将显示该原因')
+          .fontSize(FontConstants.FONT_AUX)
           .fontColor(ColorConstants.TEXT_SUB)
+          .width('100%')
+
+        TextArea({ placeholder: '请输入驳回原因（必填）', text: this.rejectReasonInput })
+          .fontSize(FontConstants.FONT_BODY)
+          .fontColor(ColorConstants.TEXT_MAIN)
+          .placeholderColor(ColorConstants.TEXT_WEAK)
+          .caretColor(ColorConstants.PRIMARY)
+          .height(SpacingConstants.HEIGHT_TEXTAREA)
           .backgroundColor(ColorConstants.BG_CARD)
           .border({
             width: SpacingConstants.LINE_WIDTH,
             color: ColorConstants.LINE
           })
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .enabled(!this.isAuditing)
-          .onClick(() => {
-            this.showRejectSheet = false;
+          .borderRadius(SpacingConstants.RADIUS_INPUT)
+          .padding({
+            left: SpacingConstants.SPACE_CARD_PADDING,
+            right: SpacingConstants.SPACE_CARD_PADDING,
+            top: SpacingConstants.SPACE_ITEM,
+            bottom: SpacingConstants.SPACE_ITEM
+          })
+          .onChange((value: string) => {
+            this.rejectReasonInput = value;
           })
 
-        Button(this.isAuditing ? '处理中…' : '确认驳回')
-          .layoutWeight(1)
-          .height(SpacingConstants.HEIGHT_BUTTON)
-          .fontSize(FontConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ColorConstants.TEXT_ON_PRIMARY)
-          .backgroundColor(this.isAuditing ? ColorConstants.PRIMARY_DARK : ColorConstants.DANGER)
-          .borderRadius(SpacingConstants.RADIUS_CAPSULE)
-          .enabled(!this.isAuditing)
-          .onClick(() => {
-            this.confirmReject();
-          })
+        if (this.rejectError !== '') {
+          Text(this.rejectError)
+            .fontSize(FontConstants.FONT_AUX)
+            .fontColor(ColorConstants.DANGER)
+            .width('100%')
+        }
+
+        Row({ space: SpacingConstants.SPACE_CARD }) {
+          Button('取消')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontColor(ColorConstants.TEXT_SUB)
+            .backgroundColor(ColorConstants.BG_CARD)
+            .border({
+              width: SpacingConstants.LINE_WIDTH,
+              color: ColorConstants.LINE
+            })
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .enabled(!this.isAuditing)
+            .onClick(() => {
+              this.showRejectSheet = false;
+            })
+
+          Button(this.isAuditing ? '处理中…' : '确认驳回')
+            .layoutWeight(1)
+            .height(SpacingConstants.HEIGHT_BUTTON)
+            .fontSize(FontConstants.FONT_BODY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ColorConstants.TEXT_ON_PRIMARY)
+            .backgroundColor(this.isAuditing ? ColorConstants.PRIMARY_DARK : ColorConstants.DANGER)
+            .borderRadius(SpacingConstants.RADIUS_CAPSULE)
+            .enabled(!this.isAuditing)
+            .onClick(() => {
+              this.confirmReject();
+            })
+        }
+        .width('100%')
       }
       .width('100%')
+      .constraintSize({ maxWidth: this.isWide ? 560 : 10000 })
+      .alignSelf(ItemAlign.Center)
+      .padding({
+        left: SpacingConstants.SPACE_PAGE,
+        right: SpacingConstants.SPACE_PAGE,
+        top: SpacingConstants.SPACE_GROUP,
+        bottom: SpacingConstants.SPACE_GROUP
+      })
     }
     .width('100%')
-    .constraintSize({ maxWidth: this.isWide ? 560 : 10000 })
-    .alignSelf(ItemAlign.Center)
-    .padding({
-      left: SpacingConstants.SPACE_PAGE,
-      right: SpacingConstants.SPACE_PAGE,
-      top: SpacingConstants.SPACE_GROUP,
-      bottom: SpacingConstants.SPACE_GROUP
-    })
+    .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   build() {
-    Column() {
-      this.header()
-      this.eventFilterBar()
-      this.statusFilterBar()
-      this.classFilterBar()
+    Navigation() {
+      Column() {
+        this.eventFilterBar()
+        this.statusFilterBar()
+        this.classFilterBar()
 
-      if (this.isLoading) {
-        LoadingView({ text: '加载中…' })
-          .layoutWeight(1)
-      } else if (this.loadError) {
-        EmptyState({
-          message: '加载失败',
-          description: '审核数据读取异常，请重试',
-          actionText: '重试',
-          onAction: (): void => {
-            this.loadPageData();
+        if (this.isLoading) {
+          LoadingView({ text: '加载中…' })
+            .layoutWeight(1)
+        } else if (this.loadError) {
+          EmptyState({
+            message: '加载失败',
+            description: '审核数据读取异常，请重试',
+            actionText: '重试',
+            onAction: (): void => {
+              this.loadPageData();
+            }
+          })
+            .layoutWeight(1)
+        } else if (this.getFilteredRegistrations().length === 0) {
+          EmptyState({
+            message: this.registrations.length === 0 ? '暂无报名记录' : '暂无该状态的报名',
+            description: this.registrations.length === 0 ? '学生报名后会显示在这里' : '可以切换状态或赛事查看'
+          })
+            .layoutWeight(1)
+        } else if (this.isWide) {
+          Scroll() {
+            GridRow({
+              columns: 2,
+              gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
+            }) {
+              ForEach(this.getFilteredRegistrations(), (item: RegistrationAuditItem) => {
+                GridCol({ span: 1 }) {
+                  this.auditCard(item)
+                }
+              }, (item: RegistrationAuditItem) => `${this.listVersion}_${item.registrationId}`)
+            }
+            .width('100%')
+            .padding({
+              left: SpacingConstants.SPACE_PAGE,
+              right: SpacingConstants.SPACE_PAGE,
+              bottom: SpacingConstants.SPACE_CARD
+            })
           }
-        })
           .layoutWeight(1)
-      } else if (this.getFilteredRegistrations().length === 0) {
-        EmptyState({
-          message: this.registrations.length === 0 ? '暂无报名记录' : '暂无该状态的报名',
-          description: this.registrations.length === 0 ? '学生报名后会显示在这里' : '可以切换状态或赛事查看'
-        })
-          .layoutWeight(1)
-      } else if (this.isWide) {
-        Scroll() {
-          GridRow({
-            columns: 2,
-            gutter: { x: SpacingConstants.SPACE_CARD, y: SpacingConstants.SPACE_CARD }
-          }) {
+          .align(Alignment.TopStart)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
+          .alignSelf(ItemAlign.Center)
+          .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
+
+          if (this.isAdminMode()) {
+            this.batchBar()
+          }
+        } else {
+          List({ space: SpacingConstants.SPACE_CARD }) {
             ForEach(this.getFilteredRegistrations(), (item: RegistrationAuditItem) => {
-              GridCol({ span: 1 }) {
+              ListItem() {
                 this.auditCard(item)
               }
             }, (item: RegistrationAuditItem) => `${this.listVersion}_${item.registrationId}`)
           }
           .width('100%')
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
           .padding({
             left: SpacingConstants.SPACE_PAGE,
             right: SpacingConstants.SPACE_PAGE,
             bottom: SpacingConstants.SPACE_CARD
           })
-        }
-        .layoutWeight(1)
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .alignSelf(ItemAlign.Center)
-        .constraintSize({ maxWidth: SpacingConstants.LAYOUT_MAX_WIDTH })
 
-        if (this.isAdminMode()) {
-          this.batchBar()
-        }
-      } else {
-        List({ space: SpacingConstants.SPACE_CARD }) {
-          ForEach(this.getFilteredRegistrations(), (item: RegistrationAuditItem) => {
-            ListItem() {
-              this.auditCard(item)
-            }
-          }, (item: RegistrationAuditItem) => `${this.listVersion}_${item.registrationId}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .padding({
-          left: SpacingConstants.SPACE_PAGE,
-          right: SpacingConstants.SPACE_PAGE,
-          bottom: SpacingConstants.SPACE_CARD
-        })
-
-        if (this.isAdminMode()) {
-          this.batchBar()
+          if (this.isAdminMode()) {
+            this.batchBar()
+          }
         }
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ColorConstants.BG_PAGE)
+      .bindSheet($$this.showRejectSheet, this.rejectSheet(), this.nativeMediumSheetOptions)
     }
     .width('100%')
     .height('100%')
+    .mode(NavigationMode.Stack)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .titleMode(NavigationTitleMode.Mini)
+    .title({ builder: this.header(), height: AppSurface.HEADER_HEIGHT }, this.pageTitleOptions)
     .backgroundColor(ColorConstants.BG_PAGE)
-    .bindSheet($$this.showRejectSheet, this.rejectSheet(), {
-      height: SheetSize.MEDIUM,
-      dragBar: false,
-      showClose: true,
-      backgroundColor: ColorConstants.BG_CARD
-    })
   }
 }
