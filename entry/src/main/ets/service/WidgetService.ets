@@ -130,8 +130,8 @@ export class WidgetService {
     pending.eventDate = event.startTime === '' ? '时间待定' : event.startTime;
     const store: preferences.Preferences = WidgetService.openStore(context, WIDGET_PENDING_STORE);
     store.putSync('event', JSON.stringify(pending));
-    store.flushSync();
-    Logger.info(WIDGET_TAG, `Open event manager event=${eventId}, pending=${WidgetService.readPendingEvent(context)?.eventId ?? 0}`);
+    await store.flush();
+    Logger.info(WIDGET_TAG, `Open event manager event=${eventId}, pending=${pending.eventId}`);
     try {
       const custom: EventWidgetParameters = new EventWidgetParameters();
       custom.eventId = eventId;
